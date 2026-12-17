@@ -2,6 +2,21 @@
 
 Bu dosya [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardını izler.
 
+## [2.1.0] - 2026-12-17
+
+### Added
+- **Uçak Camı (`AirplaneScene.ts`) — Boeing 787 / A350 Stratosferik Kabin Deneyimi**:
+  - Kavisli kompozit kabin yan duvarında panel dikişleri, yapısal kaburga destekleri, tavan bagaj bölmesi dudağı ve sıcak/soğuk ortam yıkamalı üst LED gizli aydınlatma şeridi (`cove lighting`).
+  - Ön alt yanlarda koyu deri kolçaklar ve konsollar (sol konsolda sıcak seramik seyahat kupası ve okuma ışığı havuzu; orta `FocusDock` alanı tamamen açık), duvar tipi elektrokromik karartma halkası düğmesi, iç camda akrilik nefes deliği buz halosu ve güneşlik tutamağı.
+  - Prosedürel kanat üst yüzey dokusu (panel dikişleri, kaburga çizgileri, kaydırmaz yürüyüş şeridi, `NO STEP` işaretleri), 3 adet şekillendirilmiş flap kanosu, statik boşaltma fitilleri, gece kanat inceleme spot ışığı ve 20 kavisli döner fan kanatlı + spiral konili turbofan motor.
+  - Bulut denizindeki aralıklardan görünen uzak altın gece şehir ışıkları ve otoyol ağı (`progress < 0.55`), kraterli özel GLSL Ay diski ve gece stratosferinde hafif Kuzey Işıkları (Aurora) şeridi.
+- **Zen Bahçesi (`ZenGardenScene.ts`) — Ay Işıklı Kyoto Tapınak Avlusu ve Koi Göleti**:
+  - Taş kaideler üzerine oturtulmuş sedir *engawa* verandası, *kumiko* kafesli ve sıcak mum titreşimli parlayan GLSL *shoji* sürgülü kağıt panelleri, mertekli ve kiremit nervürlü kavisli *kawara* çatı saçağı, kıvrılan GLSL tütsü dumanlı taş buhurdanlık ve örgü bambu *takegaki* bahçe çiti.
+  - Katmanlı sisli Kyoto dağ siluetleri, kraterli GLSL Ay ve gece bulutları.
+  - Işıklı yosunlu bazalt *Iwakura* kayaları ve ön plan *Tobi-ishi* basamak taşları, altıgen oymalı *Tōrō* taş feneri, 175 katmanlı gül/krem/allık sakura çiçek kümeli salkım sakura ağacı.
+  - Saydam ayna gölet içinde sinüzoidal yüzen 5 adet `Kohaku`/`Yamabuki` Koi balığı, 7 nilüfer yaprağı, 2 parlayan lotus çiçeği, taş *tsukubai* haznesi, sürekli akan su akıntısı ve gölet dalga halkalarıyla senkronize sallanan *shishi-odoshi* bambu çeşmesi.
+- **Görsel Doğrulama**: `screenshots/v2.1.0/` altında tüm 8 masaüstü (`1440×900`) ve mobil (`390×844`) Playwright WebGL ekran görüntüsü ile doğrulandı.
+
 ## [2.0.0] - 2026-12-17
 
 ### Added

@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 6" />
     <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19" />
     <img src="https://img.shields.io/badge/Vite-8.0-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 8" />
-    <img src="https://img.shields.io/badge/Sürüm-v2.0.0-a78bfa?style=flat-square" alt="v2.0.0" />
+    <img src="https://img.shields.io/badge/Sürüm-v2.1.0-a78bfa?style=flat-square" alt="v2.1.0" />
   </p>
 </div>
 
@@ -23,16 +23,17 @@
 
 | Kozmos (`cosmos`) | Uçak Camı — Gece (`airplane`) | Uçak Camı — Şafak (`airplane`) |
 | :---: | :---: | :---: |
-| ![Kozmos Sahnesi](screenshots/v2.0.0/01-cosmos.png) | ![Uçak Camı Gece](screenshots/v2.0.0/02-airplane-night.png) | ![Uçak Camı Şafak](screenshots/v2.0.0/03-airplane-dawn.png) |
+| ![Kozmos Sahnesi](screenshots/v2.1.0/01-cosmos.png) | ![Uçak Camı Gece](screenshots/v2.1.0/02-airplane-night.png) | ![Uçak Camı Şafak](screenshots/v2.1.0/03-airplane-dawn.png) |
 
-| Yağmurlu Kabin (`sanctuary`) | Zen Bahçesi (`zen`) | Ayarlar Çekmecesi |
+| Yağmurlu Kabin (`sanctuary`) | Zen Bahçesi — Odak (`zen`) | Zen Bahçesi — Mola (`zen`) |
 | :---: | :---: | :---: |
-| ![Yağmurlu Kabin](screenshots/v2.0.0/04-rain-sanctuary.png) | ![Zen Bahçesi](screenshots/v2.0.0/05-zen-garden.png) | ![Ayarlar Çekmecesi](screenshots/v2.0.0/06-settings-drawer.png) |
+| ![Yağmurlu Kabin](screenshots/v2.1.0/04-rain-sanctuary.png) | ![Zen Bahçesi](screenshots/v2.1.0/05-zen-garden.png) | ![Zen Bahçesi Mola](screenshots/v2.1.0/06-zen-break.png) |
 
 <details>
-<summary>Mobil Görünüm (390×844)</summary>
+<summary>Mobil Görünümler (390×844)</summary>
 <p align="center">
-  <img src="screenshots/v2.0.0/08-mobile-390x844.png" alt="Focus 3D Mobil Görünüm" width="300" />
+  <img src="screenshots/v2.1.0/07-mobile-airplane-390x844.png" alt="Focus 3D Mobil Uçak Camı" width="280" />
+  <img src="screenshots/v2.1.0/08-mobile-zen-390x844.png" alt="Focus 3D Mobil Zen Bahçesi" width="280" />
 </p>
 </details>
 
@@ -44,9 +45,9 @@
 Tüm sahneler harici CDN veya ağ bağımlılığı olmadan saf `THREE.WebGLRenderer` (`ACESFilmicToneMapping`, `SRGBColorSpace`, `EffectComposer` + `UnrealBloomPass` + `CinematicPostShader` + `OutputPass`) üzerinde çalışır:
 
 - **Kozmos (`CosmosScene`)** — Özel GLSL hacimsel bulutsu gökyüzü, 3.200–3.600 titreşen yıldız noktası, Fresnel foton halkalı kapkara olay ufku, eksiksiz dikişsiz FBM yığılma diski, 3 eksende dönen yörünge astrolabı, kuyruklu yıldız uçlu GLSL ilerleme yayı (`60` dakikalık çentikle) ve oturum ilerledikçe harmonik halkalara toplanan 2.480–2.800 `InstancedMesh` kristal parçacığı.
-- **Uçak Camı (`AirplaneScene`)** — Kavisli iç kabin duvarı, pürüzsüz parametrik çok kademeli oval pencere çerçevesi, motorize yarı saydam güneşlik (molada hafifçe iner), buzlanma/yansıma shader'lı cam, ilerlemeye bağlı Rayleigh/Mie geceden şafağa gökyüzü kubbesi, kayan GLSL FBM bulut denizi, döner turbofan kanatçıklı süpürmeli kanat ve çift flaşlı kanat ucu strobe/navigasyon ışıkları.
+- **Uçak Camı (`AirplaneScene`)** — LED tavan gizli aydınlatmalı kavisli iç kabin duvarı, kaburga destekleri, deri kolçaklar ve seyahat kupası, elektrokromik karartma halkası, nefes delikli cam buzlanma/yansıma shader'ı, geceden şafağa Rayleigh/Mie gökyüzü, kraterli Ay, gece şehir ışıkları ve Aurora şeridi, kayan FBM bulut denizi, panel dokulu süpürmeli kanat ve 20 kanatlı döner turbofan.
 - **Yağmurlu Kabin (`RainSanctuaryScene`)** — Cam üzerinde akan yağmur damlaları ve buğu GLSL shader'ı, ay ışığı ve dalga halkalı dağ gölü, katmanlı çam/dağ siluetleri, 1.220–1.400 `InstancedMesh` yağmur çizgisi ve sıcak kehribar masa lambalı ahşap kabin masası.
-- **Zen Bahçesi (`ZenGardenScene`)** — Özel tırmıklanmış kum olukları ve ayna yansımalı gölet shader'ları, yosunlu bazalt kayalar, titreşen oymalı taş fener (Tōrō), bambu *shishi-odoshi*, sakura dalı ve `InstancedMesh` süzülen taç yaprakları ile ilerleme/mola duyarlı ateşböcekleri.
+- **Zen Bahçesi (`ZenGardenScene`)** — *Kumiko* kafesli parlayan *shoji* tapınak verandası ve *kawara* çatı saçağı, tütsü dumanı, bambu *takegaki* çiti, tırmıklanmış kum ve ayna gölet shader'ları, 5 yüzen Koi balığı, nilüferler ve lotus çiçekleri, senkronize *shishi-odoshi*, yosunlu bazalt kayalar, taş *Tōrō* feneri, sakura ağacı, süzülen yapraklar ve ateşböcekleri.
 
 ### 2. Prosedürel WebAudio Ses Motoru (`src/audio/SoundEngine.ts`)
 - Sıfır ses dosyası — tüm ortamlar gerçek zamanlı WebAudio osilatörleri, `BiquadFilterNode` LFO süpürmeleri ve döngü dikişi yumuşatılmış pembe/kahverengi gürültü tamponlarıyla sentezlenir.

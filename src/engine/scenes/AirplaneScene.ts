@@ -26,6 +26,14 @@ interface CloudStratumItem {
   materials: THREE.SpriteMaterial[]
 }
 
+function seededRandom(seed: number): () => number {
+  let s = seed >>> 0
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0
+    return s / 4294967296
+  }
+}
+
 function evalSuperellipse(theta: number, halfW: number, halfH: number, exp = WIN_EXPONENT): [number, number] {
   const cosT = Math.cos(theta)
   const sinT = Math.sin(theta)
@@ -77,10 +85,6 @@ function applyFuselageCurvature(geometry: THREE.BufferGeometry): THREE.BufferGeo
   return geometry
 }
 
-/**
- * Builds a silky-smooth lofted ring around the superellipse window contour
- * using a 2D cross-section profile [radialOffset, zOffset], curved onto the fuselage.
- */
 function createCurvedFrameRingGeometry(
   profile: Array<[number, number]>,
   angSegs = 128
@@ -130,7 +134,7 @@ function createCurvedCabinWallGeometry(
   outerW: number,
   outerH: number,
   angSegs = 128,
-  radSegs = 28
+  radSegs = 30
 ): THREE.BufferGeometry {
   const positions: number[] = []
   const uvs: number[] = []
@@ -185,8 +189,8 @@ function createCurvedCabinWallGeometry(
 }
 
 function createLoftedSweptWingGeometry(): THREE.BufferGeometry {
-  const spanStations = 18
-  const profilePoints = 28
+  const spanStations = 20
+  const profilePoints = 32
 
   const positions: number[] = []
   const uvs: number[] = []
@@ -221,7 +225,8 @@ function createLoftedSweptWingGeometry(): THREE.BufferGeometry {
       const x = leX - xc * chord
       const y = baseY + yc * chord * thicknessScale
       positions.push(x, y, zSpan)
-      uvs.push(u, p / profilePoints)
+      // UV: u = span (0..1), v = chord fraction xc (0 leading edge -> 1 trailing edge)
+      uvs.push(u, xc)
     }
   }
 
@@ -243,6 +248,186 @@ function createLoftedSweptWingGeometry(): THREE.BufferGeometry {
   geo.setIndex(indices)
   geo.computeVertexNormals()
   return geo
+}
+
+function createCabinWallTexture(): THREE.CanvasTexture {
+  const size = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+
+  if (ctx) {
+    ctx.fillStyle = '#252b38'
+    ctx.fillRect(0, 0, size, size)
+
+    // Fine composite micro-grain
+    const rng = seededRandom(7104)
+    for (let i = 0; i < 6500; i++) {
+      const x = rng() * size
+      const y = rng() * size
+      const v = 32 + Math.floor(rng() * 20)
+      ctx.fillStyle = `rgba(${v}, ${v + 4}, ${v + 12}, 0.14)`
+      ctx.fillRect(x, y, 2, 1)
+    }
+
+    // Subtle vertical cabin panel seams
+    const seams = [0.16, 0.34, 0.66, 0.84]
+    for (const sx of seams) {
+      const px = Math.round(sx * size)
+      ctx.fillStyle = 'rgba(10, 12, 18, 0.55)'
+      ctx.fillRect(px, 0, 2, size)
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.05)'
+      ctx.fillRect(px + 2, 0, 1, size)
+    }
+
+    // Subtle horizontal acoustic molding lines
+    ctx.fillStyle = 'rgba(12, 15, 22, 0.35)'
+    ctx.fillRect(0, Math.round(size * 0.25), size, 2)
+    ctx.fillRect(0, Math.round(size * 0.72), size, 2)
+  }
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 4
+  tex.needsUpdate = true
+  return tex
+}
+
+function createWingSurfaceTextures(): { map: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+  const w = 1024
+  const h = 512
+
+  const albedoCanvas = document.createElement('canvas')
+  albedoCanvas.width = w
+  albedoCanvas.height = h
+  const actx = albedoCanvas.getContext('2d')
+
+  const roughCanvas = document.createElement('canvas')
+  roughCanvas.width = w
+  roughCanvas.height = h
+  const rctx = roughCanvas.getContext('2d')
+
+  if (actx && rctx) {
+    // Base aerospace satin-grey composite coating
+    actx.fillStyle = '#8692a6'
+    actx.fillRect(0, 0, w, h)
+
+    rctx.fillStyle = '#686868'
+    rctx.fillRect(0, 0, w, h)
+
+    // Subtle tonal panel variations across ribs & spars
+    const rng = seededRandom(55901)
+    const spanCols = 14
+    const chordRows = 5
+    const colW = w / spanCols
+    const rowH = h / chordRows
+
+    for (let c = 0; c < spanCols; c++) {
+      for (let r = 0; r < chordRows; r++) {
+        const shade = 124 + Math.floor((rng() - 0.5) * 14)
+        actx.fillStyle = `rgb(${shade}, ${shade + 10}, ${shade + 24})`
+        actx.fillRect(c * colW + 2, r * rowH + 2, colW - 3, rowH - 3)
+
+        const roughVal = 92 + Math.floor(rng() * 32)
+        rctx.fillStyle = `rgb(${roughVal}, ${roughVal}, ${roughVal})`
+        rctx.fillRect(c * colW + 2, r * rowH + 2, colW - 3, rowH - 3)
+      }
+    }
+
+    // Crisp panel seams & structural rib lines
+    actx.strokeStyle = 'rgba(26, 32, 44, 0.52)'
+    actx.lineWidth = 2
+    rctx.strokeStyle = '#c8c8c8'
+    rctx.lineWidth = 2
+
+    for (let c = 1; c < spanCols; c++) {
+      const x = Math.round(c * colW)
+      actx.beginPath()
+      actx.moveTo(x, 0)
+      actx.lineTo(x, h)
+      actx.stroke()
+
+      rctx.beginPath()
+      rctx.moveTo(x, 0)
+      rctx.lineTo(x, h)
+      rctx.stroke()
+    }
+
+    for (let r = 1; r < chordRows; r++) {
+      const y = Math.round(r * rowH)
+      actx.beginPath()
+      actx.moveTo(0, y)
+      actx.lineTo(w, y)
+      actx.stroke()
+    }
+
+    // Dark anti-slip walkway stripe & wing inspection corridor
+    const walkY = Math.round(h * 0.42)
+    const walkH = Math.round(h * 0.12)
+    actx.fillStyle = 'rgba(42, 48, 60, 0.85)'
+    actx.fillRect(0, walkY, Math.round(w * 0.62), walkH)
+    rctx.fillStyle = '#dadada'
+    rctx.fillRect(0, walkY, Math.round(w * 0.62), walkH)
+
+    // Subtle yellow/amber safety border along anti-slip walkway + NO STEP markings
+    actx.strokeStyle = 'rgba(218, 178, 92, 0.55)'
+    actx.lineWidth = 2.5
+    actx.strokeRect(4, walkY + 2, Math.round(w * 0.62) - 8, walkH - 4)
+
+    actx.fillStyle = 'rgba(235, 240, 248, 0.48)'
+    actx.font = 'bold 14px monospace'
+    actx.fillText('NO STEP', Math.round(w * 0.24), Math.round(h * 0.68))
+    actx.fillText('NO STEP', Math.round(w * 0.54), Math.round(h * 0.68))
+  }
+
+  const map = new THREE.CanvasTexture(albedoCanvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 8
+  map.needsUpdate = true
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas)
+  roughnessMap.anisotropy = 4
+  roughnessMap.needsUpdate = true
+
+  return { map, roughnessMap }
+}
+
+function createSpinnerSpiralTexture(): THREE.CanvasTexture {
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+
+  if (ctx) {
+    ctx.fillStyle = '#202633'
+    ctx.fillRect(0, 0, size, size)
+
+    // Crisp white safety spiral stripe wrapped around cone UVs
+    ctx.strokeStyle = '#e5ecf7'
+    ctx.lineWidth = 18
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40
+      const x = t * size
+      const y = (t * size * 1.45) % size
+      if (i === 0 || y < 12) {
+        ctx.moveTo(x, y)
+      } else {
+        ctx.lineTo(x, y)
+      }
+    }
+    ctx.stroke()
+  }
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.needsUpdate = true
+  return tex
 }
 
 const GLSL_LINEAR_HELPER = /* glsl */ `
@@ -273,26 +458,22 @@ const SKY_DOME_FRAG = /* glsl */ `
     float dawn = smoothstep(0.18, 0.96, uProgress) * (1.0 - uBreak * 0.72);
     float preDawn = smoothstep(0.05, 0.62, uProgress) * (1.0 - dawn * 0.45);
 
-    // Night stratosphere (deep starlit cobalt)
-    vec3 nightZenith = srgbToLinear(vec3(0.015, 0.025, 0.075));
-    vec3 nightMid = srgbToLinear(vec3(0.045, 0.095, 0.24));
-    vec3 nightHoriz = srgbToLinear(vec3(0.11, 0.18, 0.38));
+    vec3 nightZenith = srgbToLinear(vec3(0.014, 0.024, 0.072));
+    vec3 nightMid = srgbToLinear(vec3(0.042, 0.090, 0.235));
+    vec3 nightHoriz = srgbToLinear(vec3(0.105, 0.175, 0.37));
 
-    // Pre-dawn indigo-violet
-    vec3 preZenith = srgbToLinear(vec3(0.025, 0.045, 0.15));
-    vec3 preMid = srgbToLinear(vec3(0.095, 0.15, 0.38));
-    vec3 preHoriz = srgbToLinear(vec3(0.38, 0.22, 0.42));
+    vec3 preZenith = srgbToLinear(vec3(0.024, 0.044, 0.145));
+    vec3 preMid = srgbToLinear(vec3(0.090, 0.145, 0.36));
+    vec3 preHoriz = srgbToLinear(vec3(0.36, 0.21, 0.40));
 
-    // Golden-rose sunrise
-    vec3 dawnZenith = srgbToLinear(vec3(0.05, 0.11, 0.32));
-    vec3 dawnMid = srgbToLinear(vec3(0.20, 0.26, 0.52));
-    vec3 dawnRose = srgbToLinear(vec3(0.76, 0.34, 0.40));
-    vec3 dawnGold = srgbToLinear(vec3(0.95, 0.58, 0.26));
+    vec3 dawnZenith = srgbToLinear(vec3(0.048, 0.105, 0.30));
+    vec3 dawnMid = srgbToLinear(vec3(0.19, 0.25, 0.50));
+    vec3 dawnRose = srgbToLinear(vec3(0.74, 0.33, 0.38));
+    vec3 dawnGold = srgbToLinear(vec3(0.92, 0.56, 0.25));
 
-    // Break twilight violet-blue
-    vec3 brkZenith = srgbToLinear(vec3(0.03, 0.05, 0.17));
-    vec3 brkMid = srgbToLinear(vec3(0.14, 0.14, 0.38));
-    vec3 brkHoriz = srgbToLinear(vec3(0.36, 0.26, 0.54));
+    vec3 brkZenith = srgbToLinear(vec3(0.028, 0.048, 0.165));
+    vec3 brkMid = srgbToLinear(vec3(0.135, 0.135, 0.36));
+    vec3 brkHoriz = srgbToLinear(vec3(0.34, 0.25, 0.52));
 
     vec3 zenith = mix(nightZenith, preZenith, preDawn);
     zenith = mix(zenith, dawnZenith, dawn);
@@ -306,27 +487,101 @@ const SKY_DOME_FRAG = /* glsl */ `
     horiz = mix(horiz, dawnRose, dawn);
     horiz = mix(horiz, brkHoriz, uBreak);
 
-    // Rayleigh vertical gradient
     vec3 sky = mix(horiz, mid, smoothstep(0.0, 0.26, up));
     sky = mix(sky, zenith, smoothstep(0.22, 0.78, up));
 
-    // Restrained Mie solar forward scatter so sunrise glows warmly without whiteout
     float sunElevation = mix(-0.16, 0.070, dawn);
     vec3 sunDir = normalize(vec3(0.14, sunElevation, -1.0));
     float cosTheta = max(dot(dir, sunDir), 0.0);
 
     float mieHalo = pow(cosTheta, 6.0) * (0.35 + 0.45 * smoothstep(0.35, -0.04, up));
-    float mieCore = pow(cosTheta, 48.0);
+    float mieCore = pow(cosTheta, 52.0);
     float horizonGlow = exp(-abs(h - 0.01) * 14.0);
 
-    sky += dawnGold * (mieHalo * 0.42 + horizonGlow * 0.28) * dawn;
-    sky += srgbToLinear(vec3(1.0, 0.88, 0.66)) * mieCore * 0.82 * pow(dawn, 1.4);
+    sky += dawnGold * (mieHalo * 0.40 + horizonGlow * 0.26) * dawn;
+    sky += srgbToLinear(vec3(1.0, 0.88, 0.66)) * mieCore * 0.78 * pow(dawn, 1.4);
 
     float belowMask = smoothstep(-0.02, -0.18, h);
-    vec3 earthShadow = mix(srgbToLinear(vec3(0.025, 0.035, 0.085)), srgbToLinear(vec3(0.14, 0.10, 0.16)), dawn);
+    vec3 earthShadow = mix(srgbToLinear(vec3(0.022, 0.032, 0.080)), srgbToLinear(vec3(0.13, 0.095, 0.15)), dawn);
     sky = mix(sky, earthShadow, belowMask * 0.85);
 
     gl_FragColor = vec4(sky, 1.0);
+  }
+`
+
+const AURORA_RIBBON_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const AURORA_RIBBON_FRAG = /* glsl */ `
+  ${GLSL_NOISE_CHUNK}
+  ${GLSL_LINEAR_HELPER}
+  varying vec2 vUv;
+  uniform float uTime;
+  uniform float uVisibility;
+
+  void main() {
+    float wave = sin(vUv.x * 9.0 + uTime * 0.22) * 0.16 + cos(vUv.x * 4.5 - uTime * 0.14) * 0.12;
+    float yBand = vUv.y + wave;
+    float curtain = smoothstep(0.05, 0.34, yBand) * (1.0 - smoothstep(0.34, 0.92, yBand));
+
+    float streaks = fbm2D(vec2(vUv.x * 11.0 + uTime * 0.05, vUv.y * 2.5 - uTime * 0.04));
+    float fine = fbm2D(vec2(vUv.x * 24.0 - uTime * 0.07, vUv.y * 4.0));
+    float shimmer = smoothstep(0.30, 0.82, streaks * 0.65 + fine * 0.35);
+
+    float edgeX = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
+
+    vec3 emerald = srgbToLinear(vec3(0.16, 0.86, 0.62));
+    vec3 violet = srgbToLinear(vec3(0.45, 0.34, 0.88));
+    vec3 col = mix(emerald, violet, smoothstep(0.28, 0.78, yBand));
+
+    float alpha = curtain * shimmer * edgeX * uVisibility * 0.28;
+    gl_FragColor = vec4(col * alpha * 1.4, clamp(alpha, 0.0, 1.0));
+  }
+`
+
+const MOON_DISC_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const MOON_DISC_FRAG = /* glsl */ `
+  ${GLSL_NOISE_CHUNK}
+  ${GLSL_LINEAR_HELPER}
+  varying vec2 vUv;
+  uniform float uVisibility;
+
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float r2 = dot(p, p);
+    if (r2 > 1.0) discard;
+
+    float z = sqrt(max(1.0 - r2, 0.0));
+    vec3 normal = normalize(vec3(p, z));
+    vec3 lightDir = normalize(vec3(0.36, 0.28, 0.88));
+
+    // Lunar maria (dark basalt plains) & cratered highlands
+    float maria = smoothstep(0.38, 0.68, fbm2D(p * 2.6 + vec2(1.4, -0.8)));
+    float craters = fbm2D(p * 8.5 + vec2(-2.1, 3.3));
+    float micro = noise2D(p * 22.0);
+
+    vec3 highland = srgbToLinear(vec3(0.86, 0.90, 0.97));
+    vec3 mareCol = srgbToLinear(vec3(0.44, 0.50, 0.62));
+    vec3 albedo = mix(highland, mareCol, maria * 0.62);
+    albedo *= 0.82 + 0.18 * craters + 0.06 * micro;
+
+    float ndotl = smoothstep(-0.18, 0.85, dot(normal, lightDir));
+    float limb = smoothstep(1.0, 0.72, sqrt(r2));
+
+    vec3 col = albedo * (0.28 + 0.72 * ndotl) * limb;
+    gl_FragColor = vec4(col * uVisibility, clamp(limb * uVisibility, 0.0, 1.0));
   }
 `
 
@@ -382,22 +637,36 @@ const CLOUD_SEA_FRAG = /* glsl */ `
 
   void main() {
     float dawn = smoothstep(0.22, 0.96, uProgress) * (1.0 - uBreak * 0.72);
+    float nightFactor = (1.0 - smoothstep(0.18, 0.58, uProgress)) * (1.0 - uBreak * 0.35);
 
     vec2 flow = vec2(-uTime * 0.032, uTime * 0.012);
-    vec2 p = vWorldPos.xz * 0.042 + flow;
+    vec2 worldXZ = vWorldPos.xz;
+    vec2 p = worldXZ * 0.042 + flow;
 
     float baseFbm = fbm2D(p);
-    float detailFbm = fbm2D(p * 2.4 - flow * 1.3 + vec2(baseFbm * 0.7));
-    float height = smoothstep(0.26, 0.84, baseFbm * 0.65 + detailFbm * 0.35);
+    float detailFbm = fbm2D(p * 2.55 - flow * 1.3 + vec2(baseFbm * 0.72));
+    float cloudDensity = smoothstep(0.24, 0.82, baseFbm * 0.62 + detailFbm * 0.38);
 
-    float ridgeShift = fbm2D(p + vec2(0.12, -0.14));
-    float rim = clamp((height - ridgeShift) * 2.8 + 0.35, 0.0, 1.0);
+    // Sculpted cumulus ridge rim-lighting
+    float ridgeShift = fbm2D(p + vec2(0.11, -0.13));
+    float rim = clamp((cloudDensity - ridgeShift) * 3.1 + 0.35, 0.0, 1.0);
 
-    vec3 nightShadow = srgbToLinear(vec3(0.035, 0.055, 0.14));
-    vec3 nightCrest = srgbToLinear(vec3(0.28, 0.40, 0.68));
+    // Distant night city lights & highway webs visible through cloud troughs far below
+    vec2 groundP = worldXZ * 0.16 + vec2(-uTime * 0.08, 0.0);
+    float clusterMask = smoothstep(0.54, 0.80, fbm2D(groundP * 0.28 + vec2(3.1, 7.2)));
+    vec2 roadCell = abs(fract(groundP * 0.85 + fbm2D(groundP * 0.5) * 0.35) - 0.5);
+    float roadLine = smoothstep(0.055, 0.01, min(roadCell.x, roadCell.y));
+    vec2 gridId = floor(groundP * 6.5);
+    float sparkle = step(0.76, hash21(gridId)) * (0.7 + 0.3 * sin(uTime * 2.2 + hash21(gridId + 9.1) * 6.28));
+    float cityGlow = (roadLine * 0.65 + sparkle * 0.85) * clusterMask * nightFactor;
+    float gapMask = (1.0 - smoothstep(0.18, 0.62, cloudDensity)) * smoothstep(22.0, 145.0, length(worldXZ)) * (1.0 - smoothstep(145.0, 220.0, length(worldXZ)));
+    vec3 cityCol = srgbToLinear(vec3(1.0, 0.72, 0.34)) * cityGlow * gapMask * 0.95;
+
+    vec3 nightShadow = srgbToLinear(vec3(0.032, 0.050, 0.13));
+    vec3 nightCrest = srgbToLinear(vec3(0.30, 0.42, 0.70));
 
     vec3 dawnShadow = srgbToLinear(vec3(0.18, 0.15, 0.28));
-    vec3 dawnCrest = srgbToLinear(vec3(0.88, 0.56, 0.40));
+    vec3 dawnCrest = srgbToLinear(vec3(0.90, 0.58, 0.40));
 
     vec3 breakShadow = srgbToLinear(vec3(0.08, 0.09, 0.24));
     vec3 breakCrest = srgbToLinear(vec3(0.42, 0.38, 0.72));
@@ -408,20 +677,53 @@ const CLOUD_SEA_FRAG = /* glsl */ `
     vec3 crestCol = mix(nightCrest, dawnCrest, dawn);
     crestCol = mix(crestCol, breakCrest, uBreak);
 
-    vec3 cloudCol = mix(shadowCol, crestCol, height * (0.55 + 0.45 * rim));
+    vec3 cloudCol = mix(shadowCol, crestCol, cloudDensity * (0.52 + 0.48 * rim)) + cityCol;
 
-    float dist = length(vWorldPos.xz);
+    float dist = length(worldXZ);
     float fogFactor = smoothstep(45.0, 235.0, dist);
-    vec3 nightHoriz = srgbToLinear(vec3(0.11, 0.18, 0.38));
+    vec3 nightHoriz = srgbToLinear(vec3(0.105, 0.175, 0.37));
     vec3 dawnHoriz = srgbToLinear(vec3(0.82, 0.48, 0.38));
-    vec3 breakHoriz = srgbToLinear(vec3(0.36, 0.26, 0.54));
+    vec3 breakHoriz = srgbToLinear(vec3(0.34, 0.25, 0.52));
     vec3 fogCol = mix(nightHoriz, dawnHoriz, dawn);
     fogCol = mix(fogCol, breakHoriz, uBreak);
 
     vec3 finalCol = mix(cloudCol, fogCol, fogFactor);
     float edgeFade = smoothstep(12.0, 32.0, dist) * (1.0 - smoothstep(235.0, 265.0, dist));
 
-    gl_FragColor = vec4(finalCol, clamp(edgeFade * (0.76 + height * 0.24), 0.0, 1.0));
+    gl_FragColor = vec4(finalCol, clamp(edgeFade * (0.76 + cloudDensity * 0.24), 0.0, 1.0));
+  }
+`
+
+const CONTRAIL_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const CONTRAIL_FRAG = /* glsl */ `
+  ${GLSL_NOISE_CHUNK}
+  ${GLSL_LINEAR_HELPER}
+  varying vec2 vUv;
+  uniform float uTime;
+  uniform float uDawn;
+  uniform float uBreak;
+
+  void main() {
+    // vUv.x: 0 at source (wingtip/engine) -> 1 trailing aft
+    float taper = smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.25, 1.0, vUv.x));
+    float crossWidth = 1.0 - smoothstep(0.0, 0.48, abs(vUv.y - 0.5));
+    float wisp = fbm2D(vec2(vUv.x * 7.5 + uTime * 1.4, vUv.y * 4.0));
+    float density = taper * pow(crossWidth, 1.8) * (0.45 + 0.55 * wisp);
+
+    vec3 nightCol = srgbToLinear(vec3(0.56, 0.68, 0.92));
+    vec3 dawnCol = srgbToLinear(vec3(0.96, 0.72, 0.56));
+    vec3 brkCol = srgbToLinear(vec3(0.68, 0.66, 0.94));
+    vec3 col = mix(nightCol, dawnCol, uDawn);
+    col = mix(col, brkCol, uBreak * 0.6);
+
+    gl_FragColor = vec4(col, clamp(density * 0.28, 0.0, 0.32));
   }
 `
 
@@ -448,15 +750,23 @@ const WINDOW_GLASS_FRAG = /* glsl */ `
     float radial = length(norm);
 
     float diag = (norm.x * 0.72 + norm.y * 0.52) + sin(uTime * 0.22) * 0.06;
-    float sheen = exp(-pow((diag - 0.18) * 5.2, 2.0)) * 0.065;
-    float sheenSecondary = exp(-pow((diag + 0.36) * 8.5, 2.0)) * 0.03;
+    float sheen = exp(-pow((diag - 0.18) * 5.2, 2.0)) * 0.055;
+    float sheenSecondary = exp(-pow((diag + 0.36) * 8.5, 2.0)) * 0.025;
 
-    float bottomWeight = smoothstep(0.35, -0.95, norm.y) * 0.16;
-    float rimMask = smoothstep(0.72, 0.99, radial + bottomWeight);
-    float f1 = fbm2D(norm * 8.5 + vec2(1.4, 2.7));
-    float f2 = fbm2D(norm * 18.0 - vec2(f1 * 1.4, -f1 * 0.9));
-    float crystalRidge = pow(1.0 - abs(f2 * 2.0 - 1.0), 3.4);
-    float frost = rimMask * smoothstep(0.32, 0.80, f1 * 0.65 + crystalRidge * 0.55);
+    // Keep center crystal clear; frost ONLY near outer rim
+    float bottomWeight = smoothstep(0.35, -0.95, norm.y) * 0.08;
+    float rimMask = smoothstep(0.82, 0.995, radial + bottomWeight);
+    float f1 = fbm2D(norm * 9.5 + vec2(1.4, 2.7));
+    float f2 = fbm2D(norm * 20.0 - vec2(f1 * 1.4, -f1 * 0.9));
+    float crystalRidge = pow(1.0 - abs(f2 * 2.0 - 1.0), 3.6);
+    float frost = rimMask * smoothstep(0.36, 0.82, f1 * 0.65 + crystalRidge * 0.55);
+
+    // Authentic tiny acrylic breather pinhole near lower-center of inner glass pane
+    vec2 pinDelta = norm - vec2(0.0, -0.72);
+    pinDelta.y *= (uHalfH / uHalfW);
+    float pinDist = length(pinDelta);
+    float pinholeRing = exp(-pow((pinDist - 0.028) * 160.0, 2.0)) * 0.35;
+    float pinFrost = smoothstep(0.095, 0.028, pinDist) * (0.35 + 0.65 * f2) * 0.16;
 
     vec3 warmCabin = srgbToLinear(vec3(1.0, 0.88, 0.76));
     vec3 coolSheen = mix(
@@ -466,8 +776,10 @@ const WINDOW_GLASS_FRAG = /* glsl */ `
     );
     vec3 frostCol = srgbToLinear(vec3(0.84, 0.92, 1.0));
 
-    vec3 col = coolSheen * (sheen + sheenSecondary) + warmCabin * 0.015 + frostCol * frost * 0.22;
-    float alpha = clamp(sheen + sheenSecondary + 0.015 + frost * 0.18, 0.0, 0.32);
+    vec3 col = coolSheen * (sheen + sheenSecondary)
+      + warmCabin * 0.012
+      + frostCol * (frost * 0.22 + pinholeRing + pinFrost);
+    float alpha = clamp(sheen + sheenSecondary + 0.012 + frost * 0.18 + pinholeRing + pinFrost, 0.0, 0.34);
 
     gl_FragColor = vec4(col, alpha);
   }
@@ -494,27 +806,21 @@ const WINDOW_SHADE_FRAG = /* glsl */ `
     if (yNorm < uShadeOpen) discard;
 
     float distFromBottomEdge = yNorm - uShadeOpen;
-    float pleat = 0.88 + 0.12 * sin(vLocalXY.y * 56.0);
-    float pullBar = smoothstep(0.032, 0.0, distFromBottomEdge);
+    float pleat = 0.88 + 0.12 * sin(vLocalXY.y * 58.0);
+    float pullBar = smoothstep(0.036, 0.0, distFromBottomEdge);
+    float centerGrip = smoothstep(0.14, 0.09, abs(vLocalXY.x)) * smoothstep(0.022, 0.002, distFromBottomEdge);
 
-    vec3 baseShade = srgbToLinear(vec3(0.18, 0.20, 0.26)) * pleat;
+    vec3 baseShade = srgbToLinear(vec3(0.20, 0.22, 0.28)) * pleat;
     vec3 backlight = mix(srgbToLinear(vec3(0.10, 0.16, 0.30)), srgbToLinear(vec3(0.46, 0.28, 0.22)), uDawn);
     backlight = mix(backlight, srgbToLinear(vec3(0.20, 0.18, 0.36)), uBreak);
 
     vec3 shadeCol = baseShade + backlight * 0.24;
-    shadeCol = mix(shadeCol, srgbToLinear(vec3(0.42, 0.46, 0.54)), pullBar * 0.75);
+    shadeCol = mix(shadeCol, srgbToLinear(vec3(0.46, 0.50, 0.58)), pullBar * 0.82);
+    shadeCol = mix(shadeCol, srgbToLinear(vec3(0.66, 0.70, 0.78)), centerGrip * 0.85);
 
-    gl_FragColor = vec4(shadeCol, 0.92);
+    gl_FragColor = vec4(shadeCol, 0.94);
   }
 `
-
-function seededRandom(seed: number): () => number {
-  let s = seed >>> 0
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0
-    return s / 4294967296
-  }
-}
 
 export class AirplaneScene implements FocusScene {
   public readonly id = 'airplane' as const
@@ -533,20 +839,22 @@ export class AirplaneScene implements FocusScene {
   public readonly postConfig: ScenePostConfig = {
     bloomStrength: 0.36,
     bloomRadius: 0.44,
-    bloomThreshold: 0.88,
-    vignetteIntensity: 0.42,
-    exposure: 0.94,
+    bloomThreshold: 0.86,
+    vignetteIntensity: 0.40,
+    exposure: 0.95,
   }
 
   private skyMaterial: THREE.ShaderMaterial | null = null
+  private auroraMaterial: THREE.ShaderMaterial | null = null
   private starMaterial: THREE.ShaderMaterial | null = null
   private cloudSeaMaterial: THREE.ShaderMaterial | null = null
+  private contrailMaterials: THREE.ShaderMaterial[] = []
   private glassMaterial: THREE.ShaderMaterial | null = null
   private shadeMaterial: THREE.ShaderMaterial | null = null
 
   private moonGroup = new THREE.Group()
+  private moonDiscMat: THREE.ShaderMaterial | null = null
   private moonHaloMat: THREE.SpriteMaterial | null = null
-  private moonCoreMat: THREE.SpriteMaterial | null = null
 
   private cloudStrata: CloudStratumItem[] = []
   private wingGroup = new THREE.Group()
@@ -556,7 +864,10 @@ export class AirplaneScene implements FocusScene {
   private navGlowMat: THREE.SpriteMaterial | null = null
   private strobeMat: THREE.MeshBasicMaterial | null = null
   private strobeGlowMat: THREE.SpriteMaterial | null = null
+  private wingFloodLight: THREE.SpotLight | null = null
 
+  private coveStripMat: THREE.MeshBasicMaterial | null = null
+  private dimmerRingMat: THREE.MeshBasicMaterial | null = null
   private outerKeyLight: THREE.DirectionalLight | null = null
   private windowBounceLight: THREE.PointLight | null = null
   private cabinAmbientLight: THREE.AmbientLight | null = null
@@ -573,13 +884,18 @@ export class AirplaneScene implements FocusScene {
   private readonly cloudNightCol = new THREE.Color('#5c72a6')
   private readonly cloudDawnCol = new THREE.Color('#d98866')
   private readonly cloudBreakCol = new THREE.Color('#766ab0')
+  private readonly coveFocusCol = new THREE.Color('#ffd3a1')
+  private readonly coveBreakCol = new THREE.Color('#98b4f5')
+  private readonly dimmerFocusCol = new THREE.Color('#6366f1')
+  private readonly dimmerBreakCol = new THREE.Color('#2dd4bf')
 
   public init(ctx: SceneInitContext): void {
-    this.scene.background = new THREE.Color('#03050a')
-    this.scene.environmentIntensity = 0.12
+    this.scene.background = new THREE.Color('#04060c')
+    this.scene.environmentIntensity = 0.16
 
     this.buildLights()
     this.buildSkyDome()
+    this.buildAuroraRibbon()
     this.buildHighAltitudeStars(ctx)
     this.buildMoon()
     this.buildCloudSea()
@@ -589,21 +905,31 @@ export class AirplaneScene implements FocusScene {
   }
 
   private buildLights(): void {
-    this.cabinAmbientLight = new THREE.AmbientLight('#5e6b8a', 0.22)
+    this.cabinAmbientLight = new THREE.AmbientLight('#6a7796', 0.28)
     this.scene.add(this.cabinAmbientLight)
 
-    const hemi = new THREE.HemisphereLight('#475d96', '#0c0a12', 0.24)
+    const hemi = new THREE.HemisphereLight('#5c72ab', '#12101a', 0.30)
     this.scene.add(hemi)
 
-    const cabinCoveLight = new THREE.PointLight('#ffd2a6', 0.85, 8.5, 1.6)
-    cabinCoveLight.position.set(-0.6, 1.7, 2.8)
-    this.scene.add(cabinCoveLight)
+    // Soft overhead LED cove wash illuminating curved cabin wall & ribs
+    const coveLeft = new THREE.PointLight('#ffd4a3', 0.65, 6.5, 1.5)
+    coveLeft.position.set(-1.6, 1.38, 0.45)
+    this.scene.add(coveLeft)
+
+    const coveRight = new THREE.PointLight('#ffd4a3', 0.65, 6.5, 1.5)
+    coveRight.position.set(1.6, 1.38, 0.45)
+    this.scene.add(coveRight)
+
+    // Subtle warm reading-light pool aimed at lower-left console & ceramic cup
+    const readingPool = new THREE.PointLight('#ffdfb8', 0.55, 3.2, 1.6)
+    readingPool.position.set(-1.35, -0.35, 0.65)
+    this.scene.add(readingPool)
 
     this.outerKeyLight = new THREE.DirectionalLight('#7c9ce0', 0.65)
     this.outerKeyLight.position.set(14, 10, -32)
     this.scene.add(this.outerKeyLight)
 
-    this.windowBounceLight = new THREE.PointLight('#7c9ce0', 0.55, 4.5, 1.6)
+    this.windowBounceLight = new THREE.PointLight('#7c9ce0', 0.52, 4.5, 1.6)
     this.windowBounceLight.position.set(0.05, 0.15, -0.8)
     this.scene.add(this.windowBounceLight)
 
@@ -629,8 +955,28 @@ export class AirplaneScene implements FocusScene {
     this.scene.add(dome)
   }
 
+  private buildAuroraRibbon(): void {
+    const geo = new THREE.PlaneGeometry(88, 18, 48, 8)
+    this.auroraMaterial = new THREE.ShaderMaterial({
+      vertexShader: AURORA_RIBBON_VERT,
+      fragmentShader: AURORA_RIBBON_FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uVisibility: { value: 1 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    })
+    const ribbon = new THREE.Mesh(geo, this.auroraMaterial)
+    ribbon.position.set(6, 26, -210)
+    ribbon.rotation.set(0.18, 0.14, -0.08)
+    this.scene.add(ribbon)
+  }
+
   private buildHighAltitudeStars(ctx: SceneInitContext): void {
-    const count = ctx.quality === 'high' ? 1900 : 1400
+    const count = ctx.quality === 'high' ? 2000 : 1500
     const rng = seededRandom(99103)
 
     const positions = new Float32Array(count * 3)
@@ -673,9 +1019,9 @@ export class AirplaneScene implements FocusScene {
 
   private buildMoon(): void {
     const glowTex = createRadialGlowTexture([
-      [0, 'rgba(255, 255, 255, 0.95)'],
-      [0.22, 'rgba(204, 222, 255, 0.45)'],
-      [0.55, 'rgba(130, 168, 255, 0.10)'],
+      [0, 'rgba(255, 255, 255, 0.85)'],
+      [0.24, 'rgba(198, 218, 255, 0.38)'],
+      [0.58, 'rgba(130, 168, 255, 0.08)'],
       [1, 'rgba(110, 145, 255, 0.0)'],
     ])
 
@@ -683,26 +1029,27 @@ export class AirplaneScene implements FocusScene {
       map: glowTex,
       color: '#a8c2f5',
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.42,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     })
     const haloSprite = new THREE.Sprite(this.moonHaloMat)
     haloSprite.scale.set(22, 22, 1)
 
-    this.moonCoreMat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color: '#e8f0ff',
+    this.moonDiscMat = new THREE.ShaderMaterial({
+      vertexShader: MOON_DISC_VERT,
+      fragmentShader: MOON_DISC_FRAG,
+      uniforms: {
+        uVisibility: { value: 1.0 },
+      },
       transparent: true,
-      opacity: 0.85,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
     })
-    const coreSprite = new THREE.Sprite(this.moonCoreMat)
-    coreSprite.scale.set(3.8, 3.8, 1)
+    const discMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), this.moonDiscMat)
+    discMesh.lookAt(new THREE.Vector3(...this.cameraDefaults.position))
 
     this.moonGroup.position.set(17.5, 15.5, -135)
-    this.moonGroup.add(haloSprite, coreSprite)
+    this.moonGroup.add(haloSprite, discMesh)
     this.scene.add(this.moonGroup)
   }
 
@@ -777,11 +1124,15 @@ export class AirplaneScene implements FocusScene {
   private buildSweptWingAndEngine(): void {
     this.scene.add(this.wingGroup)
 
+    // Procedural high-res wing panel seams, ribs, anti-slip stripe & NO STEP markings
+    const { map: wingMap, roughnessMap: wingRoughness } = createWingSurfaceTextures()
     const wingGeo = createLoftedSweptWingGeometry()
     const wingMat = new THREE.MeshStandardMaterial({
-      color: '#7c889e',
+      map: wingMap,
+      roughnessMap: wingRoughness,
+      color: '#aeb9cc',
       metalness: 0.24,
-      roughness: 0.52,
+      roughness: 0.65,
       side: THREE.DoubleSide,
     })
     const wingMesh = new THREE.Mesh(wingGeo, wingMat)
@@ -789,9 +1140,9 @@ export class AirplaneScene implements FocusScene {
 
     const leadingEdgeGeo = new THREE.CylinderGeometry(0.085, 0.042, 13.71, 16)
     const leadingEdgeMat = new THREE.MeshStandardMaterial({
-      color: '#b2bed1',
-      metalness: 0.72,
-      roughness: 0.28,
+      color: '#bcc8dc',
+      metalness: 0.82,
+      roughness: 0.22,
     })
     const leadingEdge = new THREE.Mesh(leadingEdgeGeo, leadingEdgeMat)
     leadingEdge.position.set(2.025, -3.05, -17.9)
@@ -801,6 +1152,7 @@ export class AirplaneScene implements FocusScene {
     )
     this.wingGroup.add(leadingEdge)
 
+    // Upturned blended winglet
     const wingletShape = new THREE.Shape()
     wingletShape.moveTo(0, 0)
     wingletShape.lineTo(-0.92, 0)
@@ -820,12 +1172,20 @@ export class AirplaneScene implements FocusScene {
     winglet.rotation.set(-0.26, 0.0, 0.0)
     this.wingGroup.add(winglet)
 
-    const fairingGeo = new THREE.CapsuleGeometry(0.11, 0.95, 6, 12)
-    fairingGeo.rotateZ(Math.PI * 0.5)
+    // 3 Sculpted flap-track canoes underneath trailing edge
+    const canoeProfile = [
+      new THREE.Vector2(0.01, 0.62),
+      new THREE.Vector2(0.11, 0.42),
+      new THREE.Vector2(0.13, 0.0),
+      new THREE.Vector2(0.08, -0.58),
+      new THREE.Vector2(0.01, -0.92),
+    ]
+    const canoeGeo = new THREE.LatheGeometry(canoeProfile, 16)
+    canoeGeo.rotateZ(-Math.PI * 0.5)
     const fairingMat = new THREE.MeshStandardMaterial({
       color: '#69748a',
-      metalness: 0.28,
-      roughness: 0.50,
+      metalness: 0.30,
+      roughness: 0.48,
     })
     const fairingStations = [0.22, 0.48, 0.72]
     for (const u of fairingStations) {
@@ -833,11 +1193,33 @@ export class AirplaneScene implements FocusScene {
       const fx = THREE.MathUtils.lerp(5.8, -1.75, u) - chord * 0.85
       const fy = THREE.MathUtils.lerp(-3.55, -2.55, Math.pow(u, 1.12)) - 0.14
       const fz = THREE.MathUtils.lerp(-12.2, -23.6, u)
-      const fairing = new THREE.Mesh(fairingGeo, fairingMat)
-      fairing.position.set(fx, fy, fz)
-      this.wingGroup.add(fairing)
+      const canoe = new THREE.Mesh(canoeGeo, fairingMat)
+      canoe.position.set(fx, fy, fz)
+      this.wingGroup.add(canoe)
     }
 
+    // Delicate static-discharge wicks along wingtip & outer trailing edge
+    const wickGeo = new THREE.CylinderGeometry(0.006, 0.010, 0.36, 6)
+    wickGeo.rotateZ(Math.PI * 0.5)
+    const wickMat = new THREE.MeshStandardMaterial({
+      color: '#202632',
+      metalness: 0.5,
+      roughness: 0.45,
+    })
+    const wickOffsets: Array<[number, number, number]> = [
+      [-2.82, -2.52, -23.58],
+      [-2.94, -2.14, -23.66],
+      [-3.02, -1.75, -23.74],
+      [-1.85, -2.76, -21.2],
+      [-0.85, -2.98, -18.8],
+    ]
+    for (const [wx, wy, wz] of wickOffsets) {
+      const wick = new THREE.Mesh(wickGeo, wickMat)
+      wick.position.set(wx, wy, wz)
+      this.wingGroup.add(wick)
+    }
+
+    // Underslung Turbofan Nacelle Assembly around u = 0.36
     const engineGroup = new THREE.Group()
     engineGroup.position.set(2.85, -3.92, -16.30)
     engineGroup.rotation.y = -0.04
@@ -862,60 +1244,130 @@ export class AirplaneScene implements FocusScene {
     const cowlGeo = new THREE.LatheGeometry(cowlProfile, 36)
     cowlGeo.rotateZ(-Math.PI * 0.5)
     const cowlMat = new THREE.MeshStandardMaterial({
-      color: '#768299',
-      metalness: 0.28,
-      roughness: 0.48,
+      color: '#7e8aa0',
+      metalness: 0.32,
+      roughness: 0.44,
     })
     const cowl = new THREE.Mesh(cowlGeo, cowlMat)
     engineGroup.add(cowl)
 
+    // Polished chrome intake lip ring
+    const lipMat = new THREE.MeshStandardMaterial({
+      color: '#dce4f2',
+      metalness: 0.92,
+      roughness: 0.14,
+    })
     const lipGeo = new THREE.TorusGeometry(0.60, 0.065, 16, 40)
     lipGeo.rotateY(Math.PI * 0.5)
-    const lip = new THREE.Mesh(lipGeo, leadingEdgeMat)
+    const lip = new THREE.Mesh(lipGeo, lipMat)
     lip.position.set(1.13, 0, 0)
     engineGroup.add(lip)
 
-    const intakeBarrelGeo = new THREE.CylinderGeometry(0.54, 0.52, 0.85, 28, 1, true)
-    intakeBarrelGeo.rotateZ(Math.PI * 0.5)
-    const intakeBarrelMat = new THREE.MeshStandardMaterial({
+    // Dark acoustic liner ring
+    const acousticGeo = new THREE.CylinderGeometry(0.54, 0.52, 0.85, 28, 1, true)
+    acousticGeo.rotateZ(Math.PI * 0.5)
+    const acousticMat = new THREE.MeshStandardMaterial({
       color: '#11151d',
-      roughness: 0.88,
-      metalness: 0.12,
+      roughness: 0.92,
+      metalness: 0.10,
       side: THREE.BackSide,
     })
-    const intakeBarrel = new THREE.Mesh(intakeBarrelGeo, intakeBarrelMat)
-    intakeBarrel.position.set(0.72, 0, 0)
-    engineGroup.add(intakeBarrel)
+    const acousticBarrel = new THREE.Mesh(acousticGeo, acousticMat)
+    acousticBarrel.position.set(0.72, 0, 0)
+    engineGroup.add(acousticBarrel)
 
+    // Exhaust core nozzle
+    const exhaustGeo = new THREE.CylinderGeometry(0.32, 0.18, 0.65, 24)
+    exhaustGeo.rotateZ(Math.PI * 0.5)
+    const exhaustMat = new THREE.MeshStandardMaterial({
+      color: '#2e3440',
+      metalness: 0.68,
+      roughness: 0.38,
+    })
+    const exhaustNozzle = new THREE.Mesh(exhaustGeo, exhaustMat)
+    exhaustNozzle.position.set(-1.35, 0, 0)
+    engineGroup.add(exhaustNozzle)
+
+    // Spinning fan rotor: spiral spinner cone + 20 curved titanium blades
     this.fanRotorGroup.position.set(0.72, 0, 0)
     engineGroup.add(this.fanRotorGroup)
 
+    const spinnerTex = createSpinnerSpiralTexture()
     const spinnerGeo = new THREE.ConeGeometry(0.16, 0.38, 24)
     spinnerGeo.rotateZ(-Math.PI * 0.5)
     const spinnerMat = new THREE.MeshStandardMaterial({
-      color: '#252b38',
-      metalness: 0.45,
+      map: spinnerTex,
+      metalness: 0.40,
       roughness: 0.36,
     })
     const spinner = new THREE.Mesh(spinnerGeo, spinnerMat)
     spinner.position.set(0.15, 0, 0)
     this.fanRotorGroup.add(spinner)
 
-    const bladeGeo = new THREE.BoxGeometry(0.03, 0.41, 0.09)
-    const bladeMat = new THREE.MeshStandardMaterial({
-      color: '#6e798d',
-      metalness: 0.65,
-      roughness: 0.34,
+    const bladeShape = new THREE.Shape()
+    bladeShape.moveTo(0, 0)
+    bladeShape.quadraticCurveTo(0.055, 0.22, 0.035, 0.43)
+    bladeShape.lineTo(-0.042, 0.43)
+    bladeShape.quadraticCurveTo(-0.025, 0.22, -0.02, 0)
+    bladeShape.closePath()
+    const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+      depth: 0.016,
+      bevelEnabled: false,
+      curveSegments: 8,
     })
-    const bladeCount = 18
+    bladeGeo.rotateY(Math.PI * 0.5)
+
+    const bladeMat = new THREE.MeshStandardMaterial({
+      color: '#737f94',
+      metalness: 0.72,
+      roughness: 0.30,
+    })
+    const bladeCount = 20
     for (let i = 0; i < bladeCount; i++) {
       const a = (i / bladeCount) * Math.PI * 2
+      const bladeHolder = new THREE.Group()
+      bladeHolder.rotation.x = a
       const blade = new THREE.Mesh(bladeGeo, bladeMat)
-      blade.position.set(0, Math.cos(a) * 0.31, Math.sin(a) * 0.31)
-      blade.rotation.set(a, 0.42, 0)
-      this.fanRotorGroup.add(blade)
+      blade.position.set(0, 0.11, 0)
+      blade.rotation.set(0, 0.46, 0.08)
+      bladeHolder.add(blade)
+      this.fanRotorGroup.add(bladeHolder)
     }
 
+    // Faint wispy high-altitude engine & wingtip contrail ribbons streaming aft (-X)
+    const contrailAnchors: Array<{ pos: [number, number, number]; length: number; width: number }> = [
+      { pos: [-3.0, -3.9, -16.3], length: 8.5, width: 0.95 },
+      { pos: [-6.5, -2.5, -23.6], length: 7.5, width: 0.45 },
+    ]
+    for (const ca of contrailAnchors) {
+      const cGeo = new THREE.PlaneGeometry(ca.length, ca.width, 12, 2)
+      const cMat = new THREE.ShaderMaterial({
+        vertexShader: CONTRAIL_VERT,
+        fragmentShader: CONTRAIL_FRAG,
+        uniforms: {
+          uTime: { value: 0 },
+          uDawn: { value: 0 },
+          uBreak: { value: 0 },
+        },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+      this.contrailMaterials.push(cMat)
+      const ribbon = new THREE.Mesh(cGeo, cMat)
+      ribbon.position.set(...ca.pos)
+      ribbon.rotation.x = Math.PI * 0.35
+      this.wingGroup.add(ribbon)
+    }
+
+    // Wing-inspection floodlight grazing leading edge & engine cowling at night
+    this.wingFloodLight = new THREE.SpotLight('#d8e6ff', 1.4, 24, 0.48, 0.65, 1.2)
+    this.wingFloodLight.position.set(5.2, -1.6, -8.5)
+    this.wingFloodLight.target.position.set(1.2, -3.2, -17.5)
+    this.scene.add(this.wingFloodLight)
+    this.scene.add(this.wingFloodLight.target)
+
+    // Wingtip Navigation (Red port) & Double-Flash White Strobe Beacons
     const glowTex = createRadialGlowTexture([
       [0, 'rgba(255,255,255,1)'],
       [0.3, 'rgba(255,255,255,0.45)'],
@@ -965,34 +1417,152 @@ export class AirplaneScene implements FocusScene {
     const cabinGroup = new THREE.Group()
     this.scene.add(cabinGroup)
 
-    // Softly curved composite inner fuselage wall
-    const wallGeo = createCurvedCabinWallGeometry(13.5, 9.6, 128, 28)
+    // Satin-matte curved composite sidewall with vertical panel seams
+    const cabinTex = createCabinWallTexture()
+    const wallGeo = createCurvedCabinWallGeometry(13.5, 9.6, 128, 30)
     const wallMat = new THREE.MeshStandardMaterial({
-      color: '#171b23',
-      roughness: 0.88,
-      metalness: 0.04,
+      map: cabinTex,
+      color: '#c8d0de',
+      roughness: 0.68,
+      metalness: 0.08,
     })
     const wallMesh = new THREE.Mesh(wallGeo, wallMat)
     cabinGroup.add(wallMesh)
 
-    // Contoured lower cabin armrest / sill ledge below the window (well clear of bezel)
-    const sillGeo = applyFuselageCurvature(new THREE.BoxGeometry(12.0, 0.14, 0.34, 36, 2, 2))
+    // Sculpted side cabin rib pilasters flanking the window
+    const ribMat = new THREE.MeshStandardMaterial({
+      color: '#252b37',
+      roughness: 0.62,
+      metalness: 0.12,
+    })
+    const ribGeoLeft = applyFuselageCurvature(new THREE.BoxGeometry(0.24, 5.2, 0.14, 6, 28, 2))
+    const ribLeft = new THREE.Mesh(ribGeoLeft, ribMat)
+    ribLeft.position.set(-1.95, 0.1, 0.05)
+    cabinGroup.add(ribLeft)
+
+    const ribGeoRight = applyFuselageCurvature(new THREE.BoxGeometry(0.24, 5.2, 0.14, 6, 28, 2))
+    const ribRight = new THREE.Mesh(ribGeoRight, ribMat)
+    ribRight.position.set(1.95, 0.1, 0.05)
+    cabinGroup.add(ribRight)
+
+    // Curved overhead luggage bin lip at top edge + mood-light LED cove strip
+    const binGeo = applyFuselageCurvature(new THREE.BoxGeometry(12.0, 0.55, 0.52, 36, 4, 2))
+    const binMat = new THREE.MeshStandardMaterial({
+      color: '#262d3b',
+      roughness: 0.58,
+      metalness: 0.14,
+    })
+    const binLip = new THREE.Mesh(binGeo, binMat)
+    binLip.position.set(0, 1.72, 0.24)
+    cabinGroup.add(binLip)
+
+    const coveStripGeo = applyFuselageCurvature(new THREE.BoxGeometry(11.6, 0.032, 0.04, 36, 1, 1))
+    this.coveStripMat = new THREE.MeshBasicMaterial({ color: this.coveFocusCol })
+    const coveStrip = new THREE.Mesh(coveStripGeo, this.coveStripMat)
+    coveStrip.position.set(0, 1.43, 0.16)
+    cabinGroup.add(coveStrip)
+
+    // Contoured cabin dado/sill molding
+    const sillGeo = applyFuselageCurvature(new THREE.BoxGeometry(12.0, 0.11, 0.26, 36, 2, 2))
     const sillMat = new THREE.MeshStandardMaterial({
-      color: '#1f2430',
-      roughness: 0.68,
-      metalness: 0.10,
+      color: '#242a36',
+      roughness: 0.64,
+      metalness: 0.12,
     })
     const sillMesh = new THREE.Mesh(sillGeo, sillMat)
-    sillMesh.position.set(0, -1.78, 0.06)
+    sillMesh.position.set(0, -1.68, 0.05)
     cabinGroup.add(sillMesh)
 
-    // Overhead cabin valance strip
-    const valanceGeo = applyFuselageCurvature(new THREE.BoxGeometry(12.0, 0.12, 0.24, 36, 2, 2))
-    const valanceMesh = new THREE.Mesh(valanceGeo, sillMat)
-    valanceMesh.position.set(0, 1.72, 0.04)
-    cabinGroup.add(valanceMesh)
+    // Lower-left & lower-right dark leather armrests / side consoles (clear of bottom-center FocusDock)
+    const leatherMat = new THREE.MeshStandardMaterial({
+      color: '#171a22',
+      roughness: 0.44,
+      metalness: 0.08,
+    })
+    const consoleShelfMat = new THREE.MeshStandardMaterial({
+      color: '#222834',
+      roughness: 0.36,
+      metalness: 0.32,
+    })
 
-    // Silky-smooth parametric sculpted outer reveal bezel (no faceted triangles)
+    // Left sculpted side console & leather armrest
+    const leftConsole = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 0.72), consoleShelfMat)
+    leftConsole.position.set(-1.95, -1.26, 0.36)
+    leftConsole.rotation.y = 0.08
+    cabinGroup.add(leftConsole)
+
+    const leftArmrest = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.95, 6, 14), leatherMat)
+    leftArmrest.rotation.z = Math.PI * 0.5
+    leftArmrest.position.set(-1.95, -1.16, 0.62)
+    cabinGroup.add(leftArmrest)
+
+    // Right sculpted leather armrest
+    const rightConsole = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.72), consoleShelfMat)
+    rightConsole.position.set(2.05, -1.26, 0.36)
+    rightConsole.rotation.y = -0.08
+    cabinGroup.add(rightConsole)
+
+    const rightArmrest = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.95, 6, 14), leatherMat)
+    rightArmrest.rotation.z = Math.PI * 0.5
+    rightArmrest.position.set(2.05, -1.16, 0.62)
+    cabinGroup.add(rightArmrest)
+
+    // Warm ceramic travel cup on lower-left console shelf
+    const cupGroup = new THREE.Group()
+    cupGroup.position.set(-1.58, -1.20, 0.38)
+    cabinGroup.add(cupGroup)
+
+    const cupProfile = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.068, 0.0),
+      new THREE.Vector2(0.082, 0.17),
+      new THREE.Vector2(0.086, 0.21),
+      new THREE.Vector2(0.078, 0.21),
+      new THREE.Vector2(0.066, 0.02),
+      new THREE.Vector2(0.0, 0.02),
+    ]
+    const cupGeo = new THREE.LatheGeometry(cupProfile, 24)
+    const cupMat = new THREE.MeshStandardMaterial({
+      color: '#c7b8a8',
+      roughness: 0.34,
+      metalness: 0.05,
+    })
+    cupGroup.add(new THREE.Mesh(cupGeo, cupMat))
+
+    const lidGeo = new THREE.CylinderGeometry(0.087, 0.084, 0.028, 24)
+    const lidMat = new THREE.MeshStandardMaterial({
+      color: '#1b1f28',
+      roughness: 0.55,
+      metalness: 0.1,
+    })
+    const lid = new THREE.Mesh(lidGeo, lidMat)
+    lid.position.y = 0.215
+    cupGroup.add(lid)
+
+    // Dreamliner-style electrochromic window dimmer ring button mounted beside bezel
+    const dimmerGroup = new THREE.Group()
+    const dimX = 1.24
+    const dimY = -0.58
+    dimmerGroup.position.set(dimX, dimY, fuselageCurveZ(dimX, dimY) + 0.025)
+    dimmerGroup.rotation.y = -0.06
+    cabinGroup.add(dimmerGroup)
+
+    const dimmerBodyGeo = new THREE.CylinderGeometry(0.068, 0.074, 0.024, 28)
+    dimmerBodyGeo.rotateX(Math.PI * 0.5)
+    const dimmerBodyMat = new THREE.MeshStandardMaterial({
+      color: '#2c3342',
+      metalness: 0.72,
+      roughness: 0.32,
+    })
+    dimmerGroup.add(new THREE.Mesh(dimmerBodyGeo, dimmerBodyMat))
+
+    const dimmerRingGeo = new THREE.TorusGeometry(0.048, 0.008, 12, 32)
+    this.dimmerRingMat = new THREE.MeshBasicMaterial({ color: this.dimmerFocusCol })
+    const dimmerRing = new THREE.Mesh(dimmerRingGeo, this.dimmerRingMat)
+    dimmerRing.position.z = 0.014
+    dimmerGroup.add(dimmerRing)
+
+    // Silky-smooth parametric sculpted outer reveal bezel
     const bezelProfile: Array<[number, number]> = [
       [0.02, -0.055],
       [0.035, -0.005],
@@ -1005,12 +1575,11 @@ export class AirplaneScene implements FocusScene {
     ]
     const bezelGeo = createCurvedFrameRingGeometry(bezelProfile, 128)
     const bezelMat = new THREE.MeshStandardMaterial({
-      color: '#252b37',
-      roughness: 0.64,
-      metalness: 0.12,
+      color: '#2b3240',
+      roughness: 0.58,
+      metalness: 0.14,
     })
-    const bezelMesh = new THREE.Mesh(bezelGeo, bezelMat)
-    cabinGroup.add(bezelMesh)
+    cabinGroup.add(new THREE.Mesh(bezelGeo, bezelMat))
 
     // Recessed dark rubber gasket
     const gasketProfile: Array<[number, number]> = [
@@ -1025,8 +1594,7 @@ export class AirplaneScene implements FocusScene {
       roughness: 0.94,
       metalness: 0.02,
     })
-    const gasketMesh = new THREE.Mesh(gasketGeo, gasketMat)
-    cabinGroup.add(gasketMesh)
+    cabinGroup.add(new THREE.Mesh(gasketGeo, gasketMat))
 
     // Brushed metallic inner accent trim ring
     const trimProfile: Array<[number, number]> = [
@@ -1038,14 +1606,13 @@ export class AirplaneScene implements FocusScene {
     ]
     const trimGeo = createCurvedFrameRingGeometry(trimProfile, 128)
     const trimMat = new THREE.MeshStandardMaterial({
-      color: '#5b6475',
-      metalness: 0.68,
-      roughness: 0.34,
+      color: '#636d80',
+      metalness: 0.72,
+      roughness: 0.30,
     })
-    const trimMesh = new THREE.Mesh(trimGeo, trimMat)
-    cabinGroup.add(trimMesh)
+    cabinGroup.add(new THREE.Mesh(trimGeo, trimMat))
 
-    // Motorized translucent window shade (inside recess, lowers slightly on break)
+    // Motorized translucent window shade with recessed pull-handle lip
     const shadeGeo = applyFuselageCurvature(
       new THREE.ShapeGeometry(createSuperellipseShape(WIN_HALF_W + 0.01, WIN_HALF_H + 0.01, 128))
     )
@@ -1065,7 +1632,7 @@ export class AirplaneScene implements FocusScene {
     shadeMesh.position.z = -0.13
     cabinGroup.add(shadeMesh)
 
-    // Layered outer window pane with diagonal sheen & frost filaments
+    // Layered outer window pane with diagonal sheen, outer-rim frost & breather pinhole
     const glassGeo = applyFuselageCurvature(
       new THREE.ShapeGeometry(createSuperellipseShape(WIN_HALF_W + 0.01, WIN_HALF_H + 0.01, 128))
     )
@@ -1114,16 +1681,24 @@ export class AirplaneScene implements FocusScene {
       this.skyMaterial.uniforms.uBreak.value = this.smoothBreak
     }
 
+    if (this.auroraMaterial) {
+      this.auroraMaterial.uniforms.uTime.value = elapsed
+      const auroraVis = THREE.MathUtils.clamp((1.0 - dawn * 1.15) * (0.62 + this.smoothBreak * 0.38), 0.0, 1.0)
+      this.auroraMaterial.uniforms.uVisibility.value = auroraVis
+    }
+
     if (this.starMaterial) {
       this.starMaterial.uniforms.uTime.value = elapsed
       const starVis = THREE.MathUtils.clamp(1.0 - dawn * 0.88 + this.smoothBreak * 0.35, 0.08, 1.0)
       this.starMaterial.uniforms.uVisibility.value = starVis
     }
 
-    if (this.moonHaloMat && this.moonCoreMat) {
-      const moonVis = THREE.MathUtils.clamp(1.0 - dawn * 0.75 + this.smoothBreak * 0.25, 0.18, 1.0)
-      this.moonHaloMat.opacity = 0.45 * moonVis
-      this.moonCoreMat.opacity = 0.85 * moonVis
+    const moonVis = THREE.MathUtils.clamp(1.0 - dawn * 0.78 + this.smoothBreak * 0.25, 0.15, 1.0)
+    if (this.moonDiscMat) {
+      this.moonDiscMat.uniforms.uVisibility.value = moonVis
+    }
+    if (this.moonHaloMat) {
+      this.moonHaloMat.opacity = 0.42 * moonVis
     }
 
     if (this.cloudSeaMaterial) {
@@ -1142,6 +1717,12 @@ export class AirplaneScene implements FocusScene {
       }
     }
 
+    for (let i = 0; i < this.contrailMaterials.length; i++) {
+      this.contrailMaterials[i].uniforms.uTime.value = elapsed
+      this.contrailMaterials[i].uniforms.uDawn.value = dawn
+      this.contrailMaterials[i].uniforms.uBreak.value = this.smoothBreak
+    }
+
     if (this.glassMaterial) {
       this.glassMaterial.uniforms.uTime.value = elapsed
       this.glassMaterial.uniforms.uProgress.value = progress
@@ -1152,6 +1733,13 @@ export class AirplaneScene implements FocusScene {
       this.shadeMaterial.uniforms.uShadeOpen.value = this.shadeOpenCurrent
       this.shadeMaterial.uniforms.uDawn.value = dawn
       this.shadeMaterial.uniforms.uBreak.value = this.smoothBreak
+    }
+
+    if (this.coveStripMat) {
+      this.coveStripMat.color.lerpColors(this.coveFocusCol, this.coveBreakCol, this.smoothBreak)
+    }
+    if (this.dimmerRingMat) {
+      this.dimmerRingMat.color.lerpColors(this.dimmerFocusCol, this.dimmerBreakCol, this.smoothBreak)
     }
 
     const motionAmp = 0.6 + 0.4 * this.smoothActive
@@ -1176,6 +1764,10 @@ export class AirplaneScene implements FocusScene {
       this.strobeGlowMat.opacity = doubleStrobe * 0.95
     }
 
+    if (this.wingFloodLight) {
+      this.wingFloodLight.intensity = (1.0 - dawn * 0.85) * 1.35
+    }
+
     if (this.outerKeyLight) {
       this.outerKeyLight.color
         .copy(this.nightLightCol)
@@ -1188,7 +1780,7 @@ export class AirplaneScene implements FocusScene {
       this.windowBounceLight.intensity = 0.52 + dawn * 0.35 + audioEnergy * 0.15
     }
     if (this.cabinAmbientLight) {
-      this.cabinAmbientLight.intensity = 0.22 + dawn * 0.08
+      this.cabinAmbientLight.intensity = 0.28 + dawn * 0.08
     }
   }
 
