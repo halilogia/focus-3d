@@ -1,0 +1,112 @@
+<div align="center">
+  <img src="icon.png" alt="Focus 3D" width="120" />
+
+  <h1>Focus 3D</h1>
+
+  <p>
+    Saf Three.js &amp; özel GLSL shader dünyaları, prosedürel WebAudio ses sentezi ve dikkat dağıtmayan cam arayüzüyle masaüstü odaklanma ortamı.
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/Three.js-r183-0b0d14?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js r183" />
+    <img src="https://img.shields.io/badge/WebGL2-GLSL-1e2436?style=flat-square&logo=webgl&logoColor=white" alt="WebGL2" />
+    <img src="https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 6" />
+    <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+    <img src="https://img.shields.io/badge/Vite-8.0-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 8" />
+    <img src="https://img.shields.io/badge/Sürüm-v2.0.0-a78bfa?style=flat-square" alt="v2.0.0" />
+  </p>
+</div>
+
+---
+
+## Görsel Vitrin
+
+| Kozmos (`cosmos`) | Uçak Camı — Gece (`airplane`) | Uçak Camı — Şafak (`airplane`) |
+| :---: | :---: | :---: |
+| ![Kozmos Sahnesi](screenshots/v2.0.0/01-cosmos.png) | ![Uçak Camı Gece](screenshots/v2.0.0/02-airplane-night.png) | ![Uçak Camı Şafak](screenshots/v2.0.0/03-airplane-dawn.png) |
+
+| Yağmurlu Kabin (`sanctuary`) | Zen Bahçesi (`zen`) | Ayarlar Çekmecesi |
+| :---: | :---: | :---: |
+| ![Yağmurlu Kabin](screenshots/v2.0.0/04-rain-sanctuary.png) | ![Zen Bahçesi](screenshots/v2.0.0/05-zen-garden.png) | ![Ayarlar Çekmecesi](screenshots/v2.0.0/06-settings-drawer.png) |
+
+<details>
+<summary>Mobil Görünüm (390×844)</summary>
+<p align="center">
+  <img src="screenshots/v2.0.0/08-mobile-390x844.png" alt="Focus 3D Mobil Görünüm" width="300" />
+</p>
+</details>
+
+---
+
+## Temel Özellikler
+
+### 1. 4 Özel GLSL 3D Odak Dünyası (`src/engine/scenes/`)
+Tüm sahneler harici CDN veya ağ bağımlılığı olmadan saf `THREE.WebGLRenderer` (`ACESFilmicToneMapping`, `SRGBColorSpace`, `EffectComposer` + `UnrealBloomPass` + `CinematicPostShader` + `OutputPass`) üzerinde çalışır:
+
+- **Kozmos (`CosmosScene`)** — Özel GLSL hacimsel bulutsu gökyüzü, 3.200–3.600 titreşen yıldız noktası, Fresnel foton halkalı kapkara olay ufku, eksiksiz dikişsiz FBM yığılma diski, 3 eksende dönen yörünge astrolabı, kuyruklu yıldız uçlu GLSL ilerleme yayı (`60` dakikalık çentikle) ve oturum ilerledikçe harmonik halkalara toplanan 2.480–2.800 `InstancedMesh` kristal parçacığı.
+- **Uçak Camı (`AirplaneScene`)** — Kavisli iç kabin duvarı, pürüzsüz parametrik çok kademeli oval pencere çerçevesi, motorize yarı saydam güneşlik (molada hafifçe iner), buzlanma/yansıma shader'lı cam, ilerlemeye bağlı Rayleigh/Mie geceden şafağa gökyüzü kubbesi, kayan GLSL FBM bulut denizi, döner turbofan kanatçıklı süpürmeli kanat ve çift flaşlı kanat ucu strobe/navigasyon ışıkları.
+- **Yağmurlu Kabin (`RainSanctuaryScene`)** — Cam üzerinde akan yağmur damlaları ve buğu GLSL shader'ı, ay ışığı ve dalga halkalı dağ gölü, katmanlı çam/dağ siluetleri, 1.220–1.400 `InstancedMesh` yağmur çizgisi ve sıcak kehribar masa lambalı ahşap kabin masası.
+- **Zen Bahçesi (`ZenGardenScene`)** — Özel tırmıklanmış kum olukları ve ayna yansımalı gölet shader'ları, yosunlu bazalt kayalar, titreşen oymalı taş fener (Tōrō), bambu *shishi-odoshi*, sakura dalı ve `InstancedMesh` süzülen taç yaprakları ile ilerleme/mola duyarlı ateşböcekleri.
+
+### 2. Prosedürel WebAudio Ses Motoru (`src/audio/SoundEngine.ts`)
+- Sıfır ses dosyası — tüm ortamlar gerçek zamanlı WebAudio osilatörleri, `BiquadFilterNode` LFO süpürmeleri ve döngü dikişi yumuşatılmış pembe/kahverengi gürültü tamponlarıyla sentezlenir.
+- Sahneye uyumlu katmanlar: Kozmos derin drone (`65/98/196 Hz`) + isteğe bağlı **10 Hz binaural odak** (`200 Hz` sol / `210 Hz` sağ), Uçak kabin basıncı ve `~110 Hz` türbin uğultusu, Yağmurlu Kabin yağmur + damlacık dokusu, Zen Bahçesi gece rüzgarı + pentatonik çanlar.
+- Odak ve mola bitişlerinde harmonik şarkı kasesi (`playChime`), gerçek zamanlı `AnalyserNode` üzerinden sahnelere gönderilen `audioEnergy` tepkisi ve tıklamasız `linearRampToValueAtTime` geçişleri.
+
+### 3. Minimalist Cam Arayüz ve Zen Modu (`src/components/`)
+- Kaymayı önleyen duvar saati tabanlı zamanlayıcı (`useFocusStore.ts`), `Pomodoro (25/5)`, `Derin Odak (50/10)` ve `Ultradian (90/20)` önayarları, `localStorage` kalıcılığı ve günlük otomatik sıfırlanan odak istatistikleri.
+- 3D odak noktasını tamamen açık bırakan alt-orta `FocusDock`, kaydırmalı `SettingsDrawer` ve tüm HUD'u gizleyip yalnızca 2px ilerleme çizgisi bırakan `ZenOverlay`.
+
+### 4. Yerleşik Windows Başlatıcısı (`Launcher.cs` → `Launch.exe`)
+- Harici sunucu veya kurulum gerektirmeyen tek dosyalık .NET 4 Windows GUI başlatıcısı.
+- `Mutex("Local\\Focus3D_App_Launcher")` ile tek örnek koruması, yalnızca `127.0.0.1` (`41735` veya boş OS portu) üzerine bağlı yol-geçişi korumalı gömülü `TcpListener` statik HTTP sunucusu.
+- `msedge.exe` / `chrome.exe` uygulama modu (`--app=http://127.0.0.1:<port>/ --window-size=1440,900`) ve sistem tepsisi (`NotifyIcon`: Aç, Tarayıcıda Aç, Çıkış) desteği.
+
+---
+
+## Hızlı Başlangıç
+
+### Windows (Tek Tıkla)
+Proje kökündeki **`Launch.exe`** dosyasını çalıştırın. `dist/` klasörü yoksa yerel `npm run build` otomatik olarak çalıştırılır, ardından uygulama yerel pencerede açılır ve sistem tepsisine yerleşir.
+
+### Geliştirici Kurulumu
+```bash
+npm install
+npm run dev        # Geliştirme sunucusu
+npm run lint       # ESLint kontrolü
+npx tsc --noEmit   # TypeScript 6 tip kontrolü
+npm run build      # Üretim derlemesi (dist/)
+```
+
+### `Launch.exe` Yeniden Derleme (Windows .NET Framework 4)
+```powershell
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /optimize+ /target:winexe /win32icon:icon.ico /out:Launch.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll Launcher.cs
+```
+
+---
+
+## Klavye Kısayolları
+
+Metin girişi (`input` / `textarea`) odakta değilken tüm uygulama genelinde çalışır:
+
+| Tuş | İşlev |
+| :--- | :--- |
+| `Space` | Zamanlayıcıyı başlat / duraklat |
+| `R` | Aktif aşamayı sıfırla |
+| `1` – `4` | Odak dünyası değiştir (`Kozmos`, `Uçak Camı`, `Yağmurlu Kabin`, `Zen Bahçesi`) |
+| `H` | Zen Modunu aç / kapat (HUD gizle) |
+| `M` | Ortam sesini aç / kapat |
+| `F` | Tam ekran modunu aç / kapat |
+| `Esc` | Açık Ayarlar çekmecesini veya Zen Modunu kapat |
+
+---
+
+## Dokümantasyon Dizini
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Sistem mimarisi, `FocusEngine` yaşam döngüsü, post-processing hattı, WebAudio grafiği ve `Launcher.cs` tasarımı
+- [DESIGN.md](DESIGN.md) — Görsel tasarım sistemi, uzamsal kadraj, lineer-RGB shader kalibrasyonu, tipografi ve ikon spesifikasyonu
+- [KNOWLEDGE.md](KNOWLEDGE.md) — v2.0.0 mühendislik notları, Three.js r183 `OutputPass` ve GLSL dersleri
+- [TASKS.md](TASKS.md) — Tamamlanan v2.0.0 iş kalemleri ve sonraki iyileştirme listesi
+- [ROADMAP.md](ROADMAP.md) — v2.0.0'dan v3.0'a faz bazlı yol haritası
+- [CHANGELOG.md](CHANGELOG.md) — Sürüm geçmişi
+- [AGENTS.md](AGENTS.md) — Yapay zeka ajanları için proje kuralları ve doğrulama komutları
