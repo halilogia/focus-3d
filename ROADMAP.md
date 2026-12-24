@@ -1,5 +1,15 @@
 # Focus 3D — Yol Haritası (`ROADMAP.md`)
 
+## v2.1.1 — Kararlılık Düzeltmeleri *(Yayınlandı — 2026-12-24)*
+- React StrictMode altında `SoundEngine` yaşam döngüsü ve bekleyen `setTimeout` temizliği.
+- `useFocusStore` içinde saf state updater'ları ve kararlı `toggleActive` (klavye dinleyicisi yeniden bağlanma döngüsü kaldırıldı).
+- `FocusEngine` post-processing pass GPU temizliği, `webglcontextrestored` koruması ve `ThreeViewport` tekil kalite güncellemesi.
+
+## v2.1.0 — Zengin Sahne Detayları *(Yayınlandı — 2026-12-17)*
+- Uçak Camı ve Zen Bahçesi sahnelerine zengin prosedürel detaylar, yeni GLSL öğeleri ve `screenshots/v2.1.0/` görsel doğrulaması.
+
+---
+
 ## v2.0.0 — Temel Mimari ve 4 Dünya *(Yayınlandı — 2026-12-17)*
 - Saf Three.js r183 motoru (`FocusEngine`), `EffectComposer` post-processing ve deterministik kaynak temizliği.
 - 4 prosedürel GLSL odak dünyası: **Kozmos**, **Uçak Camı**, **Yağmurlu Kabin**, **Zen Bahçesi**.
@@ -8,7 +18,7 @@
 
 ---
 
-## v2.1 — Görsel İnce Ayar ve Performans Optimizasyonu
+## v2.1.x — Görsel İnce Ayar ve Performans Optimizasyonu *(Planlandı)*
 - **Kadraj İyileştirmeleri**:
   - `CosmosScene` alt astrolab/dakika işaretlerinin `FocusDock` üst kenarıyla çakışmasını tamamen önleyecek hafif kamera/hedef düzeltmesi.
   - `RainSanctuaryScene` için dar/dikey ekranlarda (`<= 760px`) lamba ve kupa konumunun kenar kırpılmasını önleyen duyarlı kamera telafisi.

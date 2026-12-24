@@ -261,6 +261,10 @@ export class FocusEngine {
     }
 
     this.activeScene.dispose()
+    this.bloomPass.dispose()
+    this.cinematicPass.dispose()
+    this.outputPass.dispose()
+    this.renderPass.dispose()
     this.composer.dispose()
     this.envRenderTarget.dispose()
     this.pmremGenerator.dispose()
@@ -486,12 +490,15 @@ export class FocusEngine {
   }
 
   private readonly handleContextRestored = (): void => {
+    if (this.disposed) return
     this.contextLost = false
     this.envRenderTarget.dispose()
     const roomEnv = new RoomEnvironment()
     this.envRenderTarget = this.pmremGenerator.fromScene(roomEnv, 0.04)
     roomEnv.dispose()
     this.swapScene(this.activeSceneId)
+    this.composer.setSize(this.width, this.height)
+    this.bloomPass.resolution.set(this.width, this.height)
     this.lastTimestamp = performance.now()
   }
 

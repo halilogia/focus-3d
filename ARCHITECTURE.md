@@ -1,12 +1,12 @@
-# Focus 3D v2.0 — Technical Architecture
+# Focus 3D v2.1.1 — Technical Architecture
 
-Focus 3D v2.0 is a distraction-free 3D focus timer and atmospheric sanctuary built with **pure Three.js (`r183`)**, **custom GLSL shaders**, **procedural WebAudio synthesis**, a **React 19 + TypeScript 6.0 minimalist glass HUD**, and a **zero-dependency native Windows launcher (`Launch.exe`)**.
+Focus 3D v2.1.1 is a distraction-free 3D focus timer and atmospheric sanctuary built with **pure Three.js (`r183`)**, **custom GLSL shaders**, **procedural WebAudio synthesis**, a **React 19 (`StrictMode`) + TypeScript 6.0 minimalist glass HUD**, and a **zero-dependency native Windows launcher (`Launch.exe`)**.
 
 ---
 
 ## 1. System Overview
 
-The application decouples the 60 FPS WebGL rendering engine (`src/engine/`), procedural audio synthesizer (`src/audio/`), and React HUD (`src/components/`, `src/state/`) through narrow, explicitly typed contracts in `src/types.ts` and `src/engine/types.ts`. React never mounts or reconciles 3D scene graph nodes; `ThreeViewport` mounts a single `FocusEngine` instance once and streams lightweight `EngineStateSnapshot` updates (`progress`, `isActive`, `phase`, `isBreak`, `quality`, `audioEnergy`) into it.
+The application decouples the 60 FPS WebGL rendering engine (`src/engine/`), procedural audio synthesizer (`src/audio/`), and React HUD (`src/components/`, `src/state/`) through narrow, explicitly typed contracts in `src/types.ts` and `src/engine/types.ts`. React never mounts or reconciles 3D scene graph nodes; `ThreeViewport` mounts a single `FocusEngine` instance once and streams lightweight `EngineStateSnapshot` updates (`progress`, `isActive`, `phase`, `isBreak`, `quality`, `audioEnergy`) into it. Quality changes flow through a single `updateState({ quality })` effect (which calls `setQuality` only when the tier differs); there is no duplicate quality effect.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,14 @@ focus-3d/
 ├── Launch.exe                    # Compiled zero-dependency Windows GUI executable
 ├── icon.png / icon.ico           # Supersampled singularity app icon (512px PNG & 6-size ICO)
 ├── index.html                    # Entry HTML (#06070a dark canvas, Inter & JetBrains Mono)
-├── package.json                  # v2.0.0 (react, react-dom, three, lucide-react)
+├── package.json                  # v2.1.1 (react, react-dom, three, lucide-react)
 ├── tsconfig.json                 # Strict TypeScript 6.0 configuration (esModuleInterop: true)
 ├── vite.config.ts                # Vite 8 build configuration
 ├── public/
 │   └── favicon.svg               # Vector singularity favicon
 ├── screenshots/
-│   └── v2.0.0/                   # Versioned QA screenshots (01-cosmos .. 08-mobile-390x844)
+│   ├── v2.1.0/                   # Current versioned QA screenshots (01-cosmos .. 08-mobile-zen-390x844)
+│   └── v2.0.0/                   # Archived v2.0 QA screenshots (01-cosmos .. 08-mobile-390x844)
 └── src/
     ├── App.tsx                   # Root shell, keyboard shortcuts, audio/engine orchestration
     ├── index.css                 # Minimalist frosted-glass HUD & responsive layout styles
@@ -103,8 +104,8 @@ focus-3d/
    - `progress` and `audioEnergy` are exponentially smoothed (`exp(-9 * delta)` and `exp(-12 * delta)`), snapping on large jumps (`> 0.65`) such as timer resets.
 4. **Resilience & Cleanup**:
    - `ResizeObserver` + `window` resize listeners synchronize camera aspect, renderer, `EffectComposer`, `UnrealBloomPass` resolution, and `activeScene.resize(width, height)`.
-   - `webglcontextlost` pauses the render loop (`contextLost = true`); `webglcontextrestored` rebuilds `envRenderTarget` from `RoomEnvironment` and re-initializes the active scene.
-   - `dispose()` cancels `requestAnimationFrame`, unbinds all DOM observers/listeners, disposes `OrbitControls`, `activeScene`, `EffectComposer`, `envRenderTarget`, `pmremGenerator`, and `WebGLRenderer`, and cleans up `window.__FOCUS_DEBUG__`.
+   - `webglcontextlost` pauses the render loop (`contextLost = true`); `webglcontextrestored` guards on `this.disposed`, rebuilds `envRenderTarget` from `RoomEnvironment`, re-initializes the active scene, and refreshes `EffectComposer` / bloom resolution with `setSize(width, height)`.
+   - `dispose()` cancels `requestAnimationFrame`, unbinds all DOM observers/listeners, disposes `OrbitControls`, `activeScene`, each post-processing pass (`RenderPass`, `UnrealBloomPass`, `ShaderPass`, `OutputPass`), `EffectComposer`, `envRenderTarget`, `pmremGenerator`, and `WebGLRenderer`, and cleans up `window.__FOCUS_DEBUG__`. Pass-level disposal is required because Three.js `EffectComposer.dispose()` only frees its internal render targets and copy pass.
 
 ---
 
@@ -142,6 +143,7 @@ Every scene delegates resource cleanup in `dispose()` to `disposeObject3D(this.s
 
 - **Audio Graph**: `[Active Scene Bed] -> bedBus -> masterGain -> AnalyserNode (fftSize: 256) -> destination` (plus direct chime bus to `destination`).
 - **Lazy Gesture Unlock**: `AudioContext` is created and resumed only after a user gesture (`pointerdown` / `keydown` or explicit UI action via `unlock()`). Precomputed 5-second seamless crossfaded pink and brown noise `AudioBuffer` loops prevent seam clicks.
+- **StrictMode-Safe Lifecycle & Timers**: `App` keeps one `SoundEngine` instance in `useMemo` and runs an `activate()` / `dispose()` effect declared before the audio sync effects, so React StrictMode's simulated unmount/remount in dev does not leave the engine permanently disposed. Every `setTimeout` is registered in a `pendingTimers: Set<number>` and cancelled in `dispose()`; `dispose()` resets `hasUserGesture` and `smoothedEnergy`.
 - **Clickless Gain Ramps**: All volume, mute, bed crossfade (`0.65s`), and binaural transitions use `cancelScheduledValues` + `setValueAtTime` + `linearRampToValueAtTime`.
 - **Scene Beds**:
   - `cosmos`: Filtered drone (`65 Hz` sine, `98 Hz` triangle, `196 Hz` sine) through an LFO-swept (`0.055 Hz`) `280 Hz` lowpass + optional `200 Hz` left / `210 Hz` right binaural alpha beat (`10 Hz`).
@@ -158,6 +160,7 @@ Every scene delegates resource cleanup in `dispose()` to `disposeObject3D(this.s
 - **Phase Cycle**: `focus` -> `shortBreak` -> `focus` ..., promoting to `longBreak` after `cyclesBeforeLongBreak` focus completions. Presets: `Pomodoro (25/5)`, `Derin Odak (50/10)`, and `Ultradian (90/20)`.
 - **Persistence (`localStorage`)**: Stores `focus3d.v2.sceneId`, `focus3d.v2.settings`, `focus3d.v2.intention`, and `focus3d.v2.dailyStats` (`YYYY-MM-DD`, auto-resetting on midnight/day rollover).
 - **Title Sync**: Updates `document.title` to `MM:SS • Faz — Focus 3D` while running, resetting to `Focus 3D` when paused/idle.
+- **StrictMode-Safe State Updates**: `setState` updaters stay pure — `toggleActive`, `updateSettings`, and `applyPreset` read `isActiveRef`/`settingsRef`/`remainingMsRef` and perform side effects outside the updater. `toggleActive` has an empty dependency array, so the global `keydown` listener in `App.tsx` no longer rebinds on every 200 ms tick.
 
 ---
 

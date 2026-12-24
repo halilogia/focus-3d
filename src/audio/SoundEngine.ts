@@ -93,6 +93,28 @@ export class SoundEngine {
   private smoothedEnergy = 0
   private hasUserGesture = false
   private disposed = false
+  private readonly pendingTimers = new Set<number>()
+
+  private scheduleTimeout(callback: () => void, delayMs: number): number {
+    const id = window.setTimeout(() => {
+      this.pendingTimers.delete(id)
+      callback()
+    }, delayMs)
+    this.pendingTimers.add(id)
+    return id
+  }
+
+  private clearTimer(id: number): void {
+    window.clearTimeout(id)
+    this.pendingTimers.delete(id)
+  }
+
+  private clearPendingTimers(): void {
+    for (const id of this.pendingTimers) {
+      window.clearTimeout(id)
+    }
+    this.pendingTimers.clear()
+  }
 
   private ensureContext(): AudioContext | null {
     if (this.disposed || typeof window === 'undefined') return null
@@ -248,7 +270,7 @@ export class SoundEngine {
         nodes.push(osc, partialGain)
       })
 
-      window.setTimeout(() => {
+      this.scheduleTimeout(() => {
         nodes.forEach((node) => {
           try {
             node.disconnect()
@@ -300,7 +322,7 @@ export class SoundEngine {
 
     fadeParam(bed.gain.gain, 0, fadeDuration, this.ctx)
     const stopDelayMs = Math.round((fadeDuration + 0.08) * 1000)
-    window.setTimeout(() => {
+    this.scheduleTimeout(() => {
       bed.stop()
     }, stopDelayMs)
   }
@@ -607,7 +629,7 @@ export class SoundEngine {
         dropOsc.start(t)
         dropOsc.stop(t + 0.07)
 
-        window.setTimeout(() => {
+        this.scheduleTimeout(() => {
           [dropOsc, dropFilter, dropGain, pan].forEach((n) => {
             try {
               n.disconnect()
@@ -617,17 +639,17 @@ export class SoundEngine {
           })
         }, 140)
       }
-      dropletTimer = window.setTimeout(scheduleDroplet, 120 + Math.random() * 420)
+      dropletTimer = this.scheduleTimeout(scheduleDroplet, 120 + Math.random() * 420)
     }
 
-    dropletTimer = window.setTimeout(scheduleDroplet, 240)
+    dropletTimer = this.scheduleTimeout(scheduleDroplet, 240)
 
     return {
       gain: bedGain,
       stop: () => {
         active = false
         if (dropletTimer !== null) {
-          window.clearTimeout(dropletTimer)
+          this.clearTimer(dropletTimer)
         }
         for (const src of stoppables) {
           try {
@@ -744,7 +766,7 @@ export class SoundEngine {
         osc1.stop(t + 2.9)
         osc2.stop(t + 1.6)
 
-        window.setTimeout(() => {
+        this.scheduleTimeout(() => {
           [osc1, osc2, g1, g2, pan].forEach((n) => {
             try {
               n.disconnect()
@@ -754,17 +776,17 @@ export class SoundEngine {
           })
         }, 3100)
       }
-      bellTimer = window.setTimeout(scheduleBell, 4200 + Math.random() * 4800)
+      bellTimer = this.scheduleTimeout(scheduleBell, 4200 + Math.random() * 4800)
     }
 
-    bellTimer = window.setTimeout(scheduleBell, 1800)
+    bellTimer = this.scheduleTimeout(scheduleBell, 1800)
 
     return {
       gain: bedGain,
       stop: () => {
         active = false
         if (bellTimer !== null) {
-          window.clearTimeout(bellTimer)
+          this.clearTimer(bellTimer)
         }
         for (const src of stoppables) {
           try {
@@ -784,8 +806,14 @@ export class SoundEngine {
     }
   }
 
+  // React StrictMode mounts, disposes, then remounts the same instance in dev.
+  public activate(): void {
+    this.disposed = false
+  }
+
   public dispose(): void {
     this.disposed = true
+    this.clearPendingTimers()
     if (this.activeBed) {
       this.activeBed.stop()
       this.activeBed = null
@@ -801,5 +829,7 @@ export class SoundEngine {
     this.analyserData = null
     this.pinkBuffer = null
     this.brownBuffer = null
+    this.hasUserGesture = false
+    this.smoothedEnergy = 0
   }
 }

@@ -1,5 +1,17 @@
 # Focus 3D — Görev Takibi (`TASKS.md`)
 
+## v2.1.1 — Kararlılık ve Yaşam Döngüsü Düzeltmeleri (2026-12-24)
+- [x] `SoundEngine`: `activate()` / `dispose()` çifti ile StrictMode remount desteği; tüm `setTimeout` kimlikleri `Set<number>` içinde takip edilip `dispose()` sırasında iptal ediliyor
+- [x] `useFocusStore`: `isActiveRef` ile `toggleActive`, `updateSettings`, `applyPreset` updater'ları saflaştırıldı; `toggleActive` bağımlılıkları boşaltıldı, `App.tsx` klavye dinleyicisi gereksiz yeniden bağlanmıyor
+- [x] `FocusEngine`: `RenderPass`, `UnrealBloomPass`, `ShaderPass`, `OutputPass` pass'ları dispose ediliyor; `webglcontextrestored` için `disposed` koruması ve `composer.setSize` yenilemesi eklendi
+- [x] `ThreeViewport`: çift kalite güncelleme effect'i kaldırıldı; kalite yalnızca `updateState` üzerinden akıyor
+- [x] `npx tsc --noEmit`, `npm run lint`, `npm run build` hatasız geçti (çalışma zamanı ses/timer kontrolü kullanıcı testinde)
+
+## v2.1.0 — Zengin Sahne Detayları (2026-12-17)
+- [x] `AirplaneScene`: kavisli kabin panel dikişleri, deri kolçaklar, seyahat kupası, elektrokromik karartma, kanat panel dokusu, 20 kanatlı turbofan, gece şehir ışıkları, kraterli Ay ve Aurora
+- [x] `ZenGardenScene`: *engawa* verandası, *kumiko* kafesli *shoji* panelleri, *kawara* çatı, tütsü dumanı, *takegaki* çiti, Kyoto dağ siluetleri, *Iwakura* kayaları, *Tōrō* feneri, 175 kümeli sakura, 5 Koi, nilüfer/lotus, *tsukubai* ve *shishi-odoshi*
+- [x] `screenshots/v2.1.0/` altında 8 güncel doğrulama ekran görüntüsü
+
 ## v2.0.0 — Tamamlanan Ana Hatlar
 
 ### 1. Çekirdek 3D Motoru (`Engine Core`)

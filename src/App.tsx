@@ -43,6 +43,15 @@ export function App() {
     [store.sceneId]
   )
 
+  // Keep the engine usable across StrictMode's simulated unmount/remount cycle.
+  // Declared before the sync effects so activation runs first on remount.
+  useEffect(() => {
+    soundEngine.activate()
+    return () => {
+      soundEngine.dispose()
+    }
+  }, [soundEngine])
+
   // Sync audio parameters cleanly
   useEffect(() => {
     soundEngine.setScene(store.sceneId)
@@ -73,12 +82,6 @@ export function App() {
     }
   }, [soundEngine])
 
-  useEffect(() => {
-    return () => {
-      soundEngine.dispose()
-    }
-  }, [soundEngine])
-
   // Sync fullscreen state
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -100,22 +103,24 @@ export function App() {
     }
   }, [])
 
+  const { updateSettings, toggleActive, setSceneId, resetTimer, settings } = store
+
   const handleToggleSound = useCallback(() => {
     void soundEngine.unlock()
-    store.updateSettings({ soundEnabled: !store.settings.soundEnabled })
-  }, [soundEngine, store])
+    updateSettings({ soundEnabled: !settings.soundEnabled })
+  }, [soundEngine, updateSettings, settings.soundEnabled])
 
   const handleToggleActive = useCallback(() => {
     void soundEngine.unlock()
-    store.toggleActive()
-  }, [soundEngine, store])
+    toggleActive()
+  }, [soundEngine, toggleActive])
 
   const handleSelectScene = useCallback(
     (id: SceneId) => {
       void soundEngine.unlock()
-      store.setSceneId(id)
+      setSceneId(id)
     },
-    [soundEngine, store]
+    [soundEngine, setSceneId]
   )
 
   const handleOpenZen = useCallback(() => {
@@ -139,7 +144,7 @@ export function App() {
 
       if (key === 'r') {
         event.preventDefault()
-        store.resetTimer()
+        resetTimer()
         return
       }
 
@@ -190,7 +195,7 @@ export function App() {
     handleToggleSound,
     isSettingsOpen,
     isZenMode,
-    store,
+    resetTimer,
   ])
 
   const shellStyle = {

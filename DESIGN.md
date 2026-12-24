@@ -1,6 +1,6 @@
 # Focus 3D — Tasarım ve Kullanıcı Deneyimi Sistemi (`DESIGN.md`)
 
-Bu doküman, Focus 3D v2.0.0 arayüzünün ve 4 prosedürel 3D dünyasının görsel dilini, kadraj ilkelerini, lineer renk kalibrasyonunu, tipografisini, ses tasarımını ve uygulama ikonu standartlarını tanımlar.
+Bu doküman, Focus 3D v2.1.1 arayüzünün ve 4 prosedürel 3D dünyasının görsel dilini, kadraj ilkelerini, lineer renk kalibrasyonunu, tipografisini, ses tasarımını ve uygulama ikonu standartlarını tanımlar.
 
 ---
 

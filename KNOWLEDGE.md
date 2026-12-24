@@ -1,6 +1,6 @@
-# Focus 3D v2.0 — Engineering Knowledge Base
+# Focus 3D v2.1 — Engineering Knowledge Base
 
-This document captures concrete technical lessons, rendering traps, and architectural invariants discovered and verified during the Focus 3D v2.0 rebuild and multi-pass Playwright/WebGL visual QA.
+This document captures concrete technical lessons, rendering traps, and architectural invariants discovered and verified during the Focus 3D v2.0 rebuild, v2.1 scene upgrades, and v2.1.1 stability fixes.
 
 ---
 
@@ -100,3 +100,16 @@ A single `NaN` fragment inside `EffectComposer` spreads across mip levels in `Un
 - **WebAudio Lifecycle**: Modern Chromium/Edge blocks `AudioContext` creation/resume until a genuine user gesture. `SoundEngine` defers context creation until `hasUserGesture` is true, crossfades noise buffer boundaries (5% / up to 2048 samples) to eliminate loop clicks, and ramps all `AudioParam` changes via `linearRampToValueAtTime` after `cancelScheduledValues`.
 - **TypeScript 6.0 (`TS5107`)**: `typescript@^6.0.2` treats `"esModuleInterop": false` in `tsconfig.json` as a deprecation error (`TS5107`). Setting `"esModuleInterop": true` keeps `npx tsc --noEmit` exit 0 cleanly.
 - **Zero-Dependency Windows Launcher**: Compiling `Launcher.cs` with built-in `.NET Framework 4` (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`) targeting `/target:winexe` produces a tiny standalone `Launch.exe` without Electron or WebView2 bloat. Binding `TcpListener` strictly to `IPAddress.Loopback` and validating canonicalized paths (`Path.GetFullPath` + prefix check + blocking `..`, `:`, `\0`) prevents local network exposure and directory traversal.
+
+---
+
+## 9. React 19 StrictMode Lifecycle & Three.js Disposal Traps
+
+### 9.1 `useMemo` Instance + Effect Cleanup (`SoundEngine`)
+`src/main.tsx` wraps the app in `<StrictMode>`. In development, React mounts effects, runs their cleanups, then mounts them again while keeping the component's `useMemo` value. A `SoundEngine` created with `useMemo(() => new SoundEngine(), [])` that permanently sets `disposed = true` in its cleanup stays dead after the simulated remount, silencing all ambient beds and chimes. Fix: an explicit `activate()` / `dispose()` lifecycle effect declared **before** the audio sync effects (`setScene`, `setVolume`, `setEnabled`, `setBinaural`), plus a `pendingTimers: Set<number>` so every `window.setTimeout` is cancelled in `dispose()` and `hasUserGesture`/`smoothedEnergy` reset.
+
+### 9.2 Impure State Updaters & Unstable Callbacks (`useFocusStore`)
+React 19 StrictMode invokes state updater functions twice. Calling `setRemainingMs` or mutating `endTimestampRef.current` *inside* `setIsActive((prev) => ...)` / `setSettingsState((prev) => ...)` makes the second invocation observe the first one's mutation (e.g. `endTimestampRef.current === null`), dropping the pause-time remaining update. Move side effects outside the updater, use `isActiveRef`/`settingsRef`/`remainingMsRef`, and never put high-frequency state such as `remainingMs` (updated every 200 ms) into a callback dependency array — otherwise the global `keydown` effect in `App.tsx` tears down and re-adds its listener on every tick.
+
+### 9.3 Post-Processing Pass Disposal & Context Restore
+In Three.js r183, `EffectComposer.dispose()` only disposes its two render targets and copy pass. `UnrealBloomPass` owns render targets, blur/composite/blend materials and a fullscreen quad; `ShaderPass` and `OutputPass` own materials/quads. `FocusEngine.dispose()` must call `.dispose()` on each pass explicitly. Also guard `webglcontextrestored` with `if (this.disposed) return` and refresh `composer.setSize(width, height)` + bloom resolution, since restored contexts invalidate sizes and GPU buffers.

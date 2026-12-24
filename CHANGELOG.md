@@ -2,6 +2,14 @@
 
 Bu dosya [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardını izler.
 
+## [2.1.1] - 2026-12-24
+
+### Fixed
+- **SoundEngine StrictMode yaşam döngüsü (`src/audio/SoundEngine.ts`, `src/App.tsx`)**: `activate()` / `dispose()` çifti eklendi; React StrictMode'un geliştirme modundaki simüle unmount/remount döngüsünde ses motoru kalıcı olarak `disposed` kalmıyor. Tüm `setTimeout` kimlikleri (`Set<number>`) takip edilip `dispose()` sırasında `clearTimeout` ile iptal ediliyor; chime, sahne geçişi ve damla/çan temizleme davranışı korunuyor. `dispose()` ayrıca `hasUserGesture` ve `smoothedEnergy` durumunu sıfırlıyor.
+- **Saf state updater'ları (`src/state/useFocusStore.ts`, `src/App.tsx`)**: `toggleActive`, `updateSettings` ve `applyPreset` içindeki yan etkiler (`setRemainingMs` çağrıları ve `endTimestampRef` mutasyonları) updater dışına taşındı; `isActiveRef` eklendi. `toggleActive` artık `remainingMsRef` kullanıyor ve bağımlılık dizisi boş; global `keydown` dinleyicisi 200 ms'lik tick'lerde yeniden bağlanmıyor. StrictMode çift updater çağrısında duraklat/devam ve preset değişimi süre kayması yapmıyor.
+- **GPU post-processing temizliği (`src/engine/FocusEngine.ts`)**: `dispose()` artık `UnrealBloomPass`, `ShaderPass(Cinematic)`, `OutputPass` ve `RenderPass` kaynaklarını da serbest bırakıyor. `handleContextRestored` başına `disposed` koruması eklendi ve bağlam geri geldiğinde `composer.setSize` + bloom çözünürlüğü yenileniyor.
+- **Tekil kalite güncellemesi (`src/components/ThreeViewport.tsx`)**: Ayrı `setQuality` effect'i kaldırıldı; kalite değişimi yalnızca `updateState` üzerinden tek kez uygulanıyor.
+
 ## [2.1.0] - 2026-12-17
 
 ### Added

@@ -67,11 +67,6 @@ export function ThreeViewport({
 
   useEffect(() => {
     if (!didMountRef.current) return
-    engineRef.current?.setQuality(quality)
-  }, [quality])
-
-  useEffect(() => {
-    if (!didMountRef.current) return
     engineRef.current?.updateState({
       progress,
       isActive,

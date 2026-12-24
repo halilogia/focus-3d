@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 6" />
     <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19" />
     <img src="https://img.shields.io/badge/Vite-8.0-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 8" />
-    <img src="https://img.shields.io/badge/Sürüm-v2.1.0-a78bfa?style=flat-square" alt="v2.1.0" />
+    <img src="https://img.shields.io/badge/Sürüm-v2.1.1-a78bfa?style=flat-square" alt="v2.1.1" />
   </p>
 </div>
 
@@ -106,8 +106,8 @@ Metin girişi (`input` / `textarea`) odakta değilken tüm uygulama genelinde ç
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Sistem mimarisi, `FocusEngine` yaşam döngüsü, post-processing hattı, WebAudio grafiği ve `Launcher.cs` tasarımı
 - [DESIGN.md](DESIGN.md) — Görsel tasarım sistemi, uzamsal kadraj, lineer-RGB shader kalibrasyonu, tipografi ve ikon spesifikasyonu
-- [KNOWLEDGE.md](KNOWLEDGE.md) — v2.0.0 mühendislik notları, Three.js r183 `OutputPass` ve GLSL dersleri
-- [TASKS.md](TASKS.md) — Tamamlanan v2.0.0 iş kalemleri ve sonraki iyileştirme listesi
-- [ROADMAP.md](ROADMAP.md) — v2.0.0'dan v3.0'a faz bazlı yol haritası
+- [KNOWLEDGE.md](KNOWLEDGE.md) — Mühendislik notları: Three.js r183 `OutputPass`, GLSL dersleri, React 19 StrictMode ve WebGL yaşam döngüsü tuzakları
+- [TASKS.md](TASKS.md) — Tamamlanan v2.0–v2.1.1 iş kalemleri ve sonraki iyileştirme listesi
+- [ROADMAP.md](ROADMAP.md) — v2.0'dan v3.0'a faz bazlı yol haritası
 - [CHANGELOG.md](CHANGELOG.md) — Sürüm geçmişi
 - [AGENTS.md](AGENTS.md) — Yapay zeka ajanları için proje kuralları ve doğrulama komutları

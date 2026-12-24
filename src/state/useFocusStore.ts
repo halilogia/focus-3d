@@ -203,12 +203,14 @@ export function useFocusStore(options: UseFocusStoreOptions = {}) {
   const [remainingMs, setRemainingMs] = useState(initialDuration * 1000)
 
   const endTimestampRef = useRef<number | null>(null)
+  const isActiveRef = useRef(isActive)
   const remainingMsRef = useRef(remainingMs)
   const settingsRef = useRef(settings)
   const phaseRef = useRef(phase)
   const completedCyclesRef = useRef(completedCycles)
   const onPhaseCompleteRef = useRef(options.onPhaseComplete)
 
+  isActiveRef.current = isActive
   remainingMsRef.current = remainingMs
   settingsRef.current = settings
   phaseRef.current = phase
@@ -311,9 +313,11 @@ export function useFocusStore(options: UseFocusStoreOptions = {}) {
 
     if (currentSettings.autoStartNext) {
       endTimestampRef.current = Date.now() + nextDurationMs
+      isActiveRef.current = true
       setIsActive(true)
     } else {
       endTimestampRef.current = null
+      isActiveRef.current = false
       setIsActive(false)
     }
   }, [])
@@ -345,28 +349,34 @@ export function useFocusStore(options: UseFocusStoreOptions = {}) {
   }, [isActive, completePhase])
 
   const toggleActive = useCallback(() => {
-    setIsActive((prev) => {
-      if (prev) {
-        if (endTimestampRef.current !== null) {
-          setRemainingMs(Math.max(0, endTimestampRef.current - Date.now()))
-          endTimestampRef.current = null
-        }
-        return false
+    if (isActiveRef.current) {
+      if (endTimestampRef.current !== null) {
+        setRemainingMs(Math.max(0, endTimestampRef.current - Date.now()))
+        endTimestampRef.current = null
       }
-      const baseMs = remainingMs > 0 ? remainingMs : getPhaseDurationSec(phaseRef.current, settingsRef.current) * 1000
-      endTimestampRef.current = Date.now() + baseMs
-      return true
-    })
-  }, [remainingMs])
+      isActiveRef.current = false
+      setIsActive(false)
+      return
+    }
+    const baseMs =
+      remainingMsRef.current > 0
+        ? remainingMsRef.current
+        : getPhaseDurationSec(phaseRef.current, settingsRef.current) * 1000
+    endTimestampRef.current = Date.now() + baseMs
+    isActiveRef.current = true
+    setIsActive(true)
+  }, [])
 
   const resetTimer = useCallback(() => {
     endTimestampRef.current = null
+    isActiveRef.current = false
     setIsActive(false)
     setRemainingMs(getPhaseDurationSec(phaseRef.current, settingsRef.current) * 1000)
   }, [])
 
   const skipPhase = useCallback(() => {
     endTimestampRef.current = null
+    isActiveRef.current = false
     setIsActive(false)
     const currentSettings = settingsRef.current
     const currentPhase = phaseRef.current
@@ -397,36 +407,37 @@ export function useFocusStore(options: UseFocusStoreOptions = {}) {
   }, [])
 
   const updateSettings = useCallback((partial: Partial<FocusSettings>) => {
-    setSettingsState((prev) => {
-      const next = { ...prev, ...partial }
-      // If paused at the start of the active phase, sync timer display immediately
-      if (endTimestampRef.current === null) {
-        const prevFullMs = getPhaseDurationSec(phaseRef.current, prev) * 1000
-        const nextFullMs = getPhaseDurationSec(phaseRef.current, next) * 1000
-        if (prevFullMs !== nextFullMs) {
-          setRemainingMs((curr) => (curr === prevFullMs ? nextFullMs : curr))
-        }
+    const prev = settingsRef.current
+    const next = { ...prev, ...partial }
+    settingsRef.current = next
+    setSettingsState(next)
+    // If paused at the start of the active phase, sync timer display immediately
+    if (endTimestampRef.current === null) {
+      const prevFullMs = getPhaseDurationSec(phaseRef.current, prev) * 1000
+      const nextFullMs = getPhaseDurationSec(phaseRef.current, next) * 1000
+      if (prevFullMs !== nextFullMs) {
+        setRemainingMs((curr) => (curr === prevFullMs ? nextFullMs : curr))
       }
-      return next
-    })
+    }
   }, [])
 
   const applyPreset = useCallback((preset: TimerPreset) => {
-    setSettingsState((prev) => {
-      const next: FocusSettings = {
-        ...prev,
-        focusMinutes: preset.focusMinutes,
-        shortBreakMinutes: preset.shortBreakMinutes,
-        longBreakMinutes: preset.longBreakMinutes,
-        cyclesBeforeLongBreak: preset.cyclesBeforeLongBreak,
-      }
-      endTimestampRef.current = null
-      setIsActive(false)
-      setCompletedCycles(0)
-      setPhase('focus')
-      setRemainingMs(getPhaseDurationSec('focus', next) * 1000)
-      return next
-    })
+    const prev = settingsRef.current
+    const next: FocusSettings = {
+      ...prev,
+      focusMinutes: preset.focusMinutes,
+      shortBreakMinutes: preset.shortBreakMinutes,
+      longBreakMinutes: preset.longBreakMinutes,
+      cyclesBeforeLongBreak: preset.cyclesBeforeLongBreak,
+    }
+    settingsRef.current = next
+    setSettingsState(next)
+    endTimestampRef.current = null
+    isActiveRef.current = false
+    setIsActive(false)
+    setCompletedCycles(0)
+    setPhase('focus')
+    setRemainingMs(getPhaseDurationSec('focus', next) * 1000)
   }, [])
 
   return {
