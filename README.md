@@ -13,7 +13,12 @@
     <img src="https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 6" />
     <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19" />
     <img src="https://img.shields.io/badge/Vite-8.0-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 8" />
-    <img src="https://img.shields.io/badge/Sürüm-v2.1.1-a78bfa?style=flat-square" alt="v2.1.1" />
+    <img src="https://img.shields.io/badge/Sürüm-v2.1.2-a78bfa?style=flat-square" alt="v2.1.2" />
+  </p>
+
+  <p>
+    <a href="https://halilogia.github.io/focus-3d/"><img src="https://img.shields.io/badge/Canlı_Demo-Aç-72e0d1?style=flat-square" alt="Canlı Demo" /></a>
+    <a href="https://github.com/halilogia/focus-3d/releases/latest"><img src="https://img.shields.io/badge/Windows_İndir-Releases-2ea44f?style=flat-square&logo=github" alt="Windows İndir" /></a>
   </p>
 </div>
 
@@ -67,15 +72,19 @@ Tüm sahneler harici CDN veya ağ bağımlılığı olmadan saf `THREE.WebGLRend
 
 ## Hızlı Başlangıç
 
+### Tarayıcıda (Kurulum Yok)
+[**Canlı demoyu aç**](https://halilogia.github.io/focus-3d/) — modern bir masaüstü tarayıcıda doğrudan çalışır.
+
 ### Windows (Tek Tıkla)
-Proje kökündeki **`Launch.exe`** dosyasını çalıştırın. `dist/` klasörü yoksa yerel `npm run build` otomatik olarak çalıştırılır, ardından uygulama yerel pencerede açılır ve sistem tepsisine yerleşir.
+[**Releases**](https://github.com/halilogia/focus-3d/releases/latest) sayfasından `focus-3d-windows-v*.zip` paketini indirin, klasöre çıkarın ve **`Launch.exe`** dosyasını çalıştırın. Paket derlenmiş `dist/` klasörünü içerir; uygulama yerel pencerede açılır ve sistem tepsisine yerleşir. Derlenmiş çalıştırılabilir dosyalar git deposunda tutulmaz, sürüm etiketlerinde otomatik olarak üretilip Releases'e eklenir.
 
 ### Geliştirici Kurulumu
 ```bash
 npm install
 npm run dev        # Geliştirme sunucusu
 npm run lint       # ESLint kontrolü
-npx tsc --noEmit   # TypeScript 6 tip kontrolü
+npm run typecheck  # TypeScript 6 tip kontrolü
+npm test           # Vitest birim testleri
 npm run build      # Üretim derlemesi (dist/)
 ```
 
@@ -83,6 +92,7 @@ npm run build      # Üretim derlemesi (dist/)
 ```powershell
 C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /optimize+ /target:winexe /win32icon:icon.ico /out:Launch.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll Launcher.cs
 ```
+Yerel derleme için `Launch.exe` dosyasını proje köküne üretin; bu dosya `.gitignore` kapsamındadır. Sürüm paketleri `v*` etiketiyle `.github/workflows/release.yml` tarafından oluşturulur.
 
 ---
 

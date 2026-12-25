@@ -2,6 +2,17 @@
 
 Bu dosya [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardını izler.
 
+## [2.1.2] - 2026-12-25
+
+### Added
+- **Canlı demo ve otomatik dağıtım**: `vite.config.ts` göreli varlık yollarına (`base: './'`) alındı; `.github/workflows/pages.yml` derlemeyi GitHub Pages'e yayınlar. README'ye canlı demo ve Releases bağlantıları eklendi.
+- **CI ve test altyapısı**: `.github/workflows/ci.yml` her push/PR'da lint, typecheck, Vitest testleri ve build çalıştırır; `npm run typecheck` ve `npm test` script'leri eklendi. `src/state/useFocusStore.test.ts` zamanlayıcı yardımcılarını ve önayarları doğrular.
+- **Windows sürüm paketi**: `.github/workflows/release.yml` `v*` etiketlerinde `Launcher.cs` dosyasını derleyip `dist/` ile birlikte `focus-3d-windows-v*.zip` olarak GitHub Releases'e yükler.
+- **Güvenlik hijyeni**: `SECURITY.md` ve `.github/dependabot.yml` eklendi.
+
+### Changed
+- Derlenmiş `Launch.exe` artık git deposunda izlenmez (`.gitignore`); indirilebilir sürüm paketi Releases üzerinden sunulur.
+
 ## [2.1.1] - 2026-12-24
 
 ### Fixed

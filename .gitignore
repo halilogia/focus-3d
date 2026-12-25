@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Compiled Windows launcher (published as a release asset)
+Launch.exe
+stage/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
