@@ -4,7 +4,7 @@
 - Oturum başında `.agents/memory/MEMORY.md` indeksini oku.
 
 ## Proje Özeti ve Yapısı
-`focus-3d` (`v2.1.3`), saf Three.js (`^0.183.2`), React 19, TypeScript 6 ve prosedürel WebAudio API kullanan minimalist bir 3D odak zamanlayıcısıdır. `src/main.tsx` uygulamayı `<StrictMode>` ve `<ErrorBoundary>` ile sarar.
+`focus-3d` (`v2.1.3`), saf Three.js (`^0.188.0`), React 19, TypeScript 6 ve prosedürel WebAudio API kullanan minimalist bir 3D odak zamanlayıcısıdır. `src/main.tsx` uygulamayı `<StrictMode>` ve `<ErrorBoundary>` ile sarar.
 
 - `src/types.ts`: Paylaşılan uygulama ve motor tipleri (`SceneId`, `TimerPhase`, `QualityTier`, `FocusSettings`, `DailyStats`, `DailyHistory`, `WeeklyHistoryDay`, `EngineStateSnapshot`, `SceneMeta`)
 - `src/engine/FocusEngine.ts`: WebGL2 + `EffectComposer` motor yaşam döngüsü ve `window.__FOCUS_DEBUG__` QA köprüsü

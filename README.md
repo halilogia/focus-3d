@@ -8,7 +8,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Three.js-r183-0b0d14?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js r183" />
+    <img src="https://img.shields.io/badge/Three.js-r188-0b0d14?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js r188" />
     <img src="https://img.shields.io/badge/WebGL2-GLSL-1e2436?style=flat-square&logo=webgl&logoColor=white" alt="WebGL2" />
     <img src="https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 6" />
     <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19" />
