@@ -25,13 +25,20 @@ declare global {
 }
 
 function clamp01(v: number): number {
+  if (!Number.isFinite(v)) return 0
   return Math.max(0, Math.min(1, v))
+}
+
+function isLikelyMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)
 }
 
 function resolveQuality(quality: QualityTier): Exclude<QualityTier, 'auto'> {
   if (quality === 'high' || quality === 'balanced') {
     return quality
   }
+  if (isLikelyMobileDevice()) return 'balanced'
   const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency ?? 4) : 4
   return cores >= 6 ? 'high' : 'balanced'
 }
@@ -44,8 +51,7 @@ function computePixelRatio(quality: QualityTier): number {
   if (quality === 'balanced') {
     return Math.min(nativeDpr, 1.5)
   }
-  const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency ?? 4) : 4
-  const cap = cores >= 6 ? 1.75 : 1.5
+  const cap = resolveQuality('auto') === 'high' ? 1.75 : 1.5
   return Math.min(nativeDpr, cap)
 }
 
@@ -58,7 +64,7 @@ export class FocusEngine {
   private readonly cinematicPass: ShaderPass
   private readonly outputPass: OutputPass
   private readonly camera: THREE.PerspectiveCamera
-  private readonly pmremGenerator: THREE.PMREMGenerator
+  private pmremGenerator: THREE.PMREMGenerator
   private envRenderTarget: THREE.WebGLRenderTarget
   private controls: OrbitControls | null = null
 
@@ -71,6 +77,8 @@ export class FocusEngine {
   private targetState: EngineStateSnapshot
   private smoothedState: EngineStateSnapshot
   private quality: QualityTier
+  private currentPixelRatio = 1
+  private containerRect: DOMRect | null = null
 
   private pointerTarget = { x: 0, y: 0 }
   private pointerSmooth = { x: 0, y: 0 }
@@ -101,70 +109,79 @@ export class FocusEngine {
 
     this.width = Math.max(container.clientWidth || window.innerWidth || 1, 1)
     this.height = Math.max(container.clientHeight || window.innerHeight || 1, 1)
+    this.currentPixelRatio = computePixelRatio(this.quality)
 
-    this.renderer = new THREE.WebGLRenderer({
+    const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
       alpha: false,
     })
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.0
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace
-    this.renderer.setPixelRatio(computePixelRatio(this.quality))
-    this.renderer.setSize(this.width, this.height)
-    this.renderer.setClearColor(0x06070a, 1)
-    this.renderer.domElement.style.display = 'block'
-    this.renderer.domElement.style.width = '100%'
-    this.renderer.domElement.style.height = '100%'
-    this.container.appendChild(this.renderer.domElement)
+    this.renderer = renderer
 
-    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer)
-    this.pmremGenerator.compileEquirectangularShader()
-    const roomEnv = new RoomEnvironment()
-    this.envRenderTarget = this.pmremGenerator.fromScene(roomEnv, 0.04)
-    roomEnv.dispose()
+    try {
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+      this.renderer.toneMappingExposure = 1.0
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace
+      this.renderer.setPixelRatio(this.currentPixelRatio)
+      this.renderer.setSize(this.width, this.height, false)
+      this.renderer.setClearColor(0x06070a, 1)
+      this.renderer.domElement.style.display = 'block'
+      this.renderer.domElement.style.width = '100%'
+      this.renderer.domElement.style.height = '100%'
+      this.container.appendChild(this.renderer.domElement)
+      this.containerRect = this.container.getBoundingClientRect()
 
-    this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.1, 200)
+      this.pmremGenerator = new THREE.PMREMGenerator(this.renderer)
+      this.pmremGenerator.compileEquirectangularShader()
+      const roomEnv = new RoomEnvironment()
+      this.envRenderTarget = this.pmremGenerator.fromScene(roomEnv, 0.04)
+      roomEnv.dispose()
 
-    this.activeScene = createFocusScene(initialScene)
-    this.initSceneInstance(this.activeScene)
+      this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.1, 200)
 
-    this.composer = new EffectComposer(this.renderer)
-    this.composer.setPixelRatio(computePixelRatio(this.quality))
-    this.composer.setSize(this.width, this.height)
+      this.activeScene = createFocusScene(initialScene)
+      this.initSceneInstance(this.activeScene)
 
-    this.renderPass = new RenderPass(this.activeScene.scene, this.camera)
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(this.width, this.height),
-      this.activeScene.postConfig.bloomStrength,
-      this.activeScene.postConfig.bloomRadius,
-      this.activeScene.postConfig.bloomThreshold,
-    )
-    this.cinematicPass = new ShaderPass(CinematicPostShader)
-    this.cinematicPass.uniforms.uVignette.value = this.activeScene.postConfig.vignetteIntensity
-    this.cinematicPass.uniforms.uFade.value = this.fadeValue
-    this.outputPass = new OutputPass()
+      this.composer = new EffectComposer(this.renderer)
+      this.composer.setPixelRatio(this.currentPixelRatio)
+      this.composer.setSize(this.width, this.height)
 
-    this.composer.addPass(this.renderPass)
-    this.composer.addPass(this.bloomPass)
-    this.composer.addPass(this.cinematicPass)
-    this.composer.addPass(this.outputPass)
+      this.renderPass = new RenderPass(this.activeScene.scene, this.camera)
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(this.width, this.height),
+        this.activeScene.postConfig.bloomStrength,
+        this.activeScene.postConfig.bloomRadius,
+        this.activeScene.postConfig.bloomThreshold,
+      )
+      this.cinematicPass = new ShaderPass(CinematicPostShader)
+      this.cinematicPass.uniforms.uVignette.value = this.activeScene.postConfig.vignetteIntensity
+      this.cinematicPass.uniforms.uFade.value = this.fadeValue
+      this.outputPass = new OutputPass()
 
-    this.bindEvents()
+      this.composer.addPass(this.renderPass)
+      this.composer.addPass(this.bloomPass)
+      this.composer.addPass(this.cinematicPass)
+      this.composer.addPass(this.outputPass)
 
-    this.debugBridge = {
-      setScene: (id: SceneId) => this.setSceneImmediate(id),
-      setState: (partial: Partial<EngineStateSnapshot>) => {
-        this.updateState(partial)
-        this.smoothedState = { ...this.targetState }
-      },
-      getSceneId: () => this.getActiveSceneId(),
-      getState: () => ({ ...this.smoothedState }),
+      this.bindEvents()
+
+      this.debugBridge = {
+        setScene: (id: SceneId) => this.setSceneImmediate(id),
+        setState: (partial: Partial<EngineStateSnapshot>) => {
+          this.updateState(partial)
+          this.smoothedState = { ...this.targetState }
+        },
+        getSceneId: () => this.getActiveSceneId(),
+        getState: () => ({ ...this.smoothedState }),
+      }
+      window.__FOCUS_DEBUG__ = this.debugBridge
+
+      this.lastTimestamp = performance.now()
+      this.startLoop()
+    } catch (error) {
+      this.cleanupPartialInit()
+      throw error
     }
-    window.__FOCUS_DEBUG__ = this.debugBridge
-
-    this.lastTimestamp = performance.now()
-    this.startLoop()
   }
 
   public setScene(id: SceneId): void {
@@ -182,38 +199,50 @@ export class FocusEngine {
     if (partial.quality !== undefined && partial.quality !== this.quality) {
       this.setQuality(partial.quality)
     }
-    this.targetState = {
-      ...this.targetState,
-      ...partial,
-      progress: partial.progress !== undefined ? clamp01(partial.progress) : this.targetState.progress,
-      audioEnergy:
-        partial.audioEnergy !== undefined
-          ? clamp01(partial.audioEnergy)
-          : this.targetState.audioEnergy,
+    if (partial.progress !== undefined) {
+      this.targetState.progress = clamp01(partial.progress)
     }
-    this.smoothedState.isActive = this.targetState.isActive
-    this.smoothedState.phase = this.targetState.phase
-    this.smoothedState.isBreak = this.targetState.isBreak
-    this.smoothedState.quality = this.targetState.quality
+    if (partial.audioEnergy !== undefined) {
+      this.targetState.audioEnergy = clamp01(partial.audioEnergy)
+    }
+    if (partial.isActive !== undefined) {
+      this.targetState.isActive = partial.isActive
+      this.smoothedState.isActive = partial.isActive
+    }
+    if (partial.phase !== undefined) {
+      this.targetState.phase = partial.phase
+      this.smoothedState.phase = partial.phase
+    }
+    if (partial.isBreak !== undefined) {
+      this.targetState.isBreak = partial.isBreak
+      this.smoothedState.isBreak = partial.isBreak
+    }
+    if (partial.quality !== undefined) {
+      this.targetState.quality = partial.quality
+      this.smoothedState.quality = partial.quality
+    }
   }
 
   public setQuality(quality: QualityTier): void {
     if (this.disposed) return
     const prevResolved = resolveQuality(this.quality)
     const nextResolved = resolveQuality(quality)
+    const prevDpr = this.currentPixelRatio
     this.quality = quality
     this.targetState.quality = quality
     this.smoothedState.quality = quality
 
     const dpr = computePixelRatio(quality)
+    this.currentPixelRatio = dpr
     this.renderer.setPixelRatio(dpr)
     this.composer.setPixelRatio(dpr)
     this.composer.setSize(this.width, this.height)
-    this.bloomPass.resolution.set(this.width, this.height)
 
-    if (prevResolved !== nextResolved) {
-      const currentSceneId = this.activeSceneId
-      this.swapScene(currentSceneId)
+    // Avoid tearing down the outgoing scene while fading out to another scene;
+    // the pending scene will be built with the new quality on swap.
+    const isSwappingSoon = this.fadePhase === 'fadingOut' && this.pendingSceneId !== null
+    if (!isSwappingSoon && (prevResolved !== nextResolved || prevDpr !== dpr)) {
+      this.swapScene(this.activeSceneId)
     }
   }
 
@@ -269,6 +298,11 @@ export class FocusEngine {
     this.envRenderTarget.dispose()
     this.pmremGenerator.dispose()
     this.renderer.dispose()
+    try {
+      this.renderer.forceContextLoss()
+    } catch {
+      // ignore context loss errors on torn-down canvases
+    }
 
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement)
@@ -276,6 +310,34 @@ export class FocusEngine {
 
     if (window.__FOCUS_DEBUG__ === this.debugBridge) {
       delete window.__FOCUS_DEBUG__
+    }
+  }
+
+  private cleanupPartialInit(): void {
+    this.disposed = true
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId)
+      this.rafId = null
+    }
+    this.unbindEvents()
+    this.controls?.dispose()
+    this.controls = null
+    this.activeScene?.dispose()
+    this.bloomPass?.dispose()
+    this.cinematicPass?.dispose()
+    this.outputPass?.dispose()
+    this.renderPass?.dispose()
+    this.composer?.dispose()
+    this.envRenderTarget?.dispose()
+    this.pmremGenerator?.dispose()
+    this.renderer.dispose()
+    try {
+      this.renderer.forceContextLoss()
+    } catch {
+      // ignore
+    }
+    if (this.renderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.renderer.domElement)
     }
   }
 
@@ -341,13 +403,19 @@ export class FocusEngine {
 
   private swapScene(nextId: SceneId): void {
     const previousScene = this.activeScene
-    previousScene.dispose()
-
     const nextScene = createFocusScene(nextId)
+
+    try {
+      this.initSceneInstance(nextScene)
+    } catch (error) {
+      nextScene.dispose()
+      this.initSceneInstance(previousScene)
+      throw error
+    }
+
+    previousScene.dispose()
     this.activeScene = nextScene
     this.activeSceneId = nextId
-
-    this.initSceneInstance(nextScene)
 
     this.renderPass.scene = nextScene.scene
     this.bloomPass.strength = nextScene.postConfig.bloomStrength
@@ -357,14 +425,14 @@ export class FocusEngine {
   }
 
   private startLoop(): void {
-    const tick = (now: number) => {
-      if (this.disposed) return
-      this.rafId = requestAnimationFrame(tick)
+    if (this.rafId !== null || this.disposed || this.contextLost) return
 
-      if (this.contextLost) {
-        this.lastTimestamp = now
+    const tick = (now: number) => {
+      if (this.disposed || this.contextLost) {
+        this.rafId = null
         return
       }
+      this.rafId = requestAnimationFrame(tick)
 
       const rawDelta = (now - this.lastTimestamp) / 1000
       this.lastTimestamp = now
@@ -380,7 +448,7 @@ export class FocusEngine {
       }
 
       this.activeScene.update(this.elapsed, delta, this.smoothedState)
-      this.cinematicPass.uniforms.uTime.value = this.elapsed
+      this.cinematicPass.uniforms.uTime.value = this.elapsed % 1000
       this.cinematicPass.uniforms.uFade.value = this.fadeValue
 
       this.composer.render()
@@ -455,23 +523,34 @@ export class FocusEngine {
     if (this.disposed) return
     const nextWidth = Math.max(this.container.clientWidth || window.innerWidth || 1, 1)
     const nextHeight = Math.max(this.container.clientHeight || window.innerHeight || 1, 1)
-    if (nextWidth === this.width && nextHeight === this.height) return
+    const nextDpr = computePixelRatio(this.quality)
+    this.containerRect = this.container.getBoundingClientRect()
+
+    if (
+      nextWidth === this.width &&
+      nextHeight === this.height &&
+      nextDpr === this.currentPixelRatio
+    ) {
+      return
+    }
 
     this.width = nextWidth
     this.height = nextHeight
+    this.currentPixelRatio = nextDpr
 
     this.camera.aspect = nextWidth / nextHeight
     this.camera.updateProjectionMatrix()
 
-    this.renderer.setSize(nextWidth, nextHeight)
+    this.renderer.setPixelRatio(nextDpr)
+    this.renderer.setSize(nextWidth, nextHeight, false)
+    this.composer.setPixelRatio(nextDpr)
     this.composer.setSize(nextWidth, nextHeight)
-    this.bloomPass.resolution.set(nextWidth, nextHeight)
     this.activeScene.resize(nextWidth, nextHeight)
   }
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
     if (this.disposed) return
-    const rect = this.container.getBoundingClientRect()
+    const rect = this.containerRect ?? this.container.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) return
     const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1
     const ny = -(((event.clientY - rect.top) / rect.height) * 2 - 1)
@@ -487,19 +566,36 @@ export class FocusEngine {
   private readonly handleContextLost = (event: Event): void => {
     event.preventDefault()
     this.contextLost = true
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId)
+      this.rafId = null
+    }
   }
 
   private readonly handleContextRestored = (): void => {
     if (this.disposed) return
-    this.contextLost = false
-    this.envRenderTarget.dispose()
-    const roomEnv = new RoomEnvironment()
-    this.envRenderTarget = this.pmremGenerator.fromScene(roomEnv, 0.04)
-    roomEnv.dispose()
-    this.swapScene(this.activeSceneId)
-    this.composer.setSize(this.width, this.height)
-    this.bloomPass.resolution.set(this.width, this.height)
-    this.lastTimestamp = performance.now()
+    try {
+      this.currentPixelRatio = computePixelRatio(this.quality)
+      this.renderer.setPixelRatio(this.currentPixelRatio)
+      this.renderer.setSize(this.width, this.height, false)
+
+      this.envRenderTarget.dispose()
+      this.pmremGenerator.dispose()
+      this.pmremGenerator = new THREE.PMREMGenerator(this.renderer)
+      this.pmremGenerator.compileEquirectangularShader()
+      const roomEnv = new RoomEnvironment()
+      this.envRenderTarget = this.pmremGenerator.fromScene(roomEnv, 0.04)
+      roomEnv.dispose()
+
+      this.composer.setPixelRatio(this.currentPixelRatio)
+      this.composer.setSize(this.width, this.height)
+      this.swapScene(this.activeSceneId)
+      this.contextLost = false
+      this.lastTimestamp = performance.now()
+      this.startLoop()
+    } catch {
+      this.contextLost = true
+    }
   }
 
   private bindEvents(): void {
@@ -509,7 +605,8 @@ export class FocusEngine {
     }
     window.addEventListener('resize', this.handleResize)
     window.addEventListener('pointermove', this.handlePointerMove, { passive: true })
-    window.addEventListener('pointerleave', this.handlePointerLeave)
+    window.addEventListener('blur', this.handlePointerLeave)
+    document.documentElement.addEventListener('pointerleave', this.handlePointerLeave)
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost)
     this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored)
   }
@@ -521,7 +618,8 @@ export class FocusEngine {
     }
     window.removeEventListener('resize', this.handleResize)
     window.removeEventListener('pointermove', this.handlePointerMove)
-    window.removeEventListener('pointerleave', this.handlePointerLeave)
+    window.removeEventListener('blur', this.handlePointerLeave)
+    document.documentElement.removeEventListener('pointerleave', this.handlePointerLeave)
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost)
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored)
   }

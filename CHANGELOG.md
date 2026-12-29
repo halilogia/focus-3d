@@ -2,6 +2,28 @@
 
 Bu dosya [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardını izler.
 
+## [2.1.3] - 2026-12-29
+
+### Added
+- **Son 7 günlük odak geçmişi (`src/state/focusHistory.ts`, `src/state/focusHistory.test.ts`, `src/state/useFocusStore.ts`, `src/components/SettingsDrawer.tsx`)**: Tamamlanan odak oturumları yerel tarih (`YYYY-MM-DD`) bazında `focus3d.v2.dailyHistory` anahtarında saklanır. Mevcut bugünkü `dailyStats` verisi ilk geçişte `focus3d.v2.dailyHistoryMigrated` bayrağıyla yalnızca bir kez aktarılır. Ayarlar çekmecesine 7 günlük sade çubuk grafik ve toplam süre/oturum özeti eklendi; kaydı olmayan günler kesik çizgi ve `—` ile açıkça gösterilir.
+- **React hata sınırı (`src/components/ErrorBoundary.tsx`, `src/main.tsx`, `src/components/ThreeViewport.tsx`)**: WebGL başlatma ve çalışma zamanı hatalarında siyah ekran yerine sade Türkçe kurtarma ekranı sunulur.
+- **Erişilebilirlik iyileştirmeleri**: `SettingsDrawer` için odak taşıma, geri dönüş, Tab focus trap ve `inert` desteği; `TopBar` için `aria-current`; `index.css` için `@media (prefers-reduced-motion: reduce)` ve artırılmış `--text-subtle` kontrastı (`0.54`).
+- **Paket bölünmesi (`vite.config.ts`)**: `three` bağımlılığı `three-vendor` chunk'ına ayrıldı (`index`: `375.57 kB`, `three-vendor`: `606.22 kB`).
+
+### Changed
+- **ESLint 9 TypeScript kapsamı (`eslint.config.js`)**: Tüm `src/**/*.{ts,tsx}` dosyaları `@typescript-eslint` ile lint ediliyor; eski `.eslintrc.cjs` kaldırıldı.
+- **CI ve başlatıcı sertleştirme**: `pages.yml` dosyasına `timeout-minutes: 15`, `release.yml` dosyasına lint/typecheck/test kapıları eklendi. `Launcher.cs` içine `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` başlıkları ve `BuildDist` için 120 sn zaman aşımı eklendi.
+- **Zamanlayıcı ve ayar dayanıklılığı (`src/state/useFocusStore.ts`)**: Gece yarısı gün değişimi duraklatılmışken de (`visibilitychange`, `focus`, 60 sn interval) algılanır; `updateSettings` sayısal değerleri güvenli aralıklara sınırlar.
+- **Ses ve performans optimizasyonları**: `SoundEngine` gürültü buffer'larını tembel (lazy) üretir ve eşit-güç overlap-add döngüsü kullanır. `CosmosScene` üzerindeki tam ekran `transmission` pass kaldırıldı; `tickMesh` yalnızca değer değiştiğinde upload edilir. `AirplaneScene` `CLOUD_SEA_FRAG` ve `WINDOW_GLASS_FRAG` shader'larına erken çıkış eklendi. `RainSanctuaryScene` kare başı `THREE.Color` tahsisleri kaldırıldı.
+
+### Fixed
+- **GPU bellek yönetimi (`src/engine/utils/dispose.ts`)**: `InstancedMesh.dispose()` çağrısı eklendi ve paylaşılan `THREE.Sprite` geometrisinin yanlışlıkla dispose edilmesi engellendi.
+- **WebGL yaşam döngüsü (`src/engine/FocusEngine.ts`)**: `handleContextRestored` içinde `pmremGenerator` yenileme, DPR tazeleme ve `try/catch`; `handleContextLost` içinde rAF durdurma; kurucuda kısmi temizlik (`cleanupPartialInit`); güvenli `swapScene`; `setSize(w, h, false)`; `documentElement` `pointerleave` + `blur` ve `dispose()` sonunda `forceContextLoss()` eklendi.
+- **GLSL doğruluk ve NaN düzeltmeleri**: `RainSanctuaryScene`, `AirplaneScene`, `CosmosScene` ve `ZenGardenScene` içindeki negatif/sıfır tabanlı `pow(...)` ifadeleri ve `ZenGardenScene` dağ shader'ındaki çift `toLinear()` dönüşümü düzeltildi.
+- **Göreli favicon yolu (`index.html`)**: `/favicon.svg` yerine `./favicon.svg` kullanıldı; `description` ve `theme-color` meta etiketleri eklendi.
+- **Ses motoru güvenliği (`src/audio/SoundEngine.ts`)**: `setEnabled` `.catch()`, StrictMode/dispose yarışlarına karşı `lifecycleId`, `new AudioCtx()` `try/catch`, iOS `'interrupted'` desteği ve `volume = 0` iken zil sessizliği eklendi.
+- **Kısayol ve Escape davranışı (`src/App.tsx`)**: `Escape` tuşu slider odaklıyken de çekmeceyi kapatır; çekmece açıkken arka plan kısayolları engellenir.
+
 ## [2.1.2] - 2026-12-25
 
 ### Added

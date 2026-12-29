@@ -1,11 +1,21 @@
+import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { TIMER_PRESETS } from '../state/useFocusStore'
-import type { DailyStats, FocusSettings, QualityTier, TimerPreset } from '../types'
+import type { WeeklyTotals } from '../state/focusHistory'
+import type {
+  DailyStats,
+  FocusSettings,
+  QualityTier,
+  TimerPreset,
+  WeeklyHistoryDay,
+} from '../types'
 
 interface SettingsDrawerProps {
   isOpen: boolean
   settings: FocusSettings
   dailyStats: DailyStats
+  weeklyHistory: WeeklyHistoryDay[]
+  weeklyTotals: WeeklyTotals
   onClose: () => void
   onApplyPreset: (preset: TimerPreset) => void
   onUpdateSettings: (partial: Partial<FocusSettings>) => void
@@ -21,10 +31,57 @@ export function SettingsDrawer({
   isOpen,
   settings,
   dailyStats,
+  weeklyHistory,
+  weeklyTotals,
   onClose,
   onApplyPreset,
   onUpdateSettings,
 }: SettingsDrawerProps) {
+  const drawerRef = useRef<HTMLElement | null>(null)
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (isOpen) {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+      closeButtonRef.current?.focus()
+      return
+    }
+    if (previousFocusRef.current) {
+      previousFocusRef.current.focus()
+      previousFocusRef.current = null
+    }
+  }, [isOpen])
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handleFocusTrap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const drawer = drawerRef.current
+      if (!drawer) return
+      const focusables = drawer.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+      if (focusables.length === 0) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', handleFocusTrap)
+    return () => window.removeEventListener('keydown', handleFocusTrap)
+  }, [isOpen])
+
+  const maxWeeklyMinutes = Math.max(
+    1,
+    ...weeklyHistory.map((day) => day.totalFocusMinutes)
+  )
   const activePresetId =
     TIMER_PRESETS.find(
       (preset) =>
@@ -39,8 +96,10 @@ export function SettingsDrawer({
       className={`drawer-backdrop ${isOpen ? 'is-open' : ''}`}
       onClick={onClose}
       aria-hidden={!isOpen}
+      inert={!isOpen}
     >
       <aside
+        ref={drawerRef}
         className={`settings-drawer ${isOpen ? 'is-open' : ''}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
@@ -50,6 +109,7 @@ export function SettingsDrawer({
         <div className="drawer-header">
           <h2 className="drawer-title">Ayarlar</h2>
           <button
+            ref={closeButtonRef}
             type="button"
             className="icon-glass-btn"
             onClick={onClose}
@@ -249,9 +309,59 @@ export function SettingsDrawer({
             </div>
           </section>
 
-          <div className="drawer-summary">
-            Bugün: {dailyStats.completedSessions} oturum · {dailyStats.totalFocusMinutes} dk
-          </div>
+          <section className="drawer-section" aria-label="Son 7 günlük odak geçmişi">
+            <div className="weekly-header">
+              <h3 className="drawer-section-title">Son 7 Gün</h3>
+              <span className="weekly-total">
+                {weeklyTotals.totalFocusMinutes} dk · {weeklyTotals.totalSessions} oturum
+              </span>
+            </div>
+
+            <div className="weekly-chart" role="list">
+              {weeklyHistory.map((day) => {
+                const barHeightPercent =
+                  day.hasRecord && day.totalFocusMinutes > 0
+                    ? Math.max(12, Math.round((day.totalFocusMinutes / maxWeeklyMinutes) * 100))
+                    : 0
+                const dayAriaLabel = day.hasRecord
+                  ? `${day.date}: ${day.completedSessions} oturum, ${day.totalFocusMinutes} dk`
+                  : `${day.date}: Kayıt yok`
+
+                return (
+                  <div
+                    key={day.date}
+                    className={`weekly-day ${day.isToday ? 'is-today' : ''} ${
+                      day.hasRecord ? 'has-record' : 'is-empty'
+                    }`}
+                    role="listitem"
+                    title={dayAriaLabel}
+                    aria-label={dayAriaLabel}
+                  >
+                    <span className="weekly-value">
+                      {day.hasRecord ? day.totalFocusMinutes : '—'}
+                    </span>
+                    <div className="weekly-bar-track">
+                      {day.hasRecord && day.totalFocusMinutes > 0 ? (
+                        <div
+                          className="weekly-bar-fill"
+                          style={{ height: `${barHeightPercent}%` }}
+                        />
+                      ) : day.hasRecord ? (
+                        <div className="weekly-bar-zero" />
+                      ) : (
+                        <div className="weekly-bar-empty" />
+                      )}
+                    </div>
+                    <span className="weekly-label">{day.label}</span>
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className="drawer-summary">
+              Bugün: {dailyStats.completedSessions} oturum · {dailyStats.totalFocusMinutes} dk
+            </div>
+          </section>
         </div>
 
         <div className="drawer-shortcuts">

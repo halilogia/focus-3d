@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  buildLastSevenDays,
+  formatDateKey,
+  getCurrentDailyStats,
+  getWeeklyTotals,
+  loadDailyHistory,
+  recordCompletedFocusSession,
+  saveDailyHistory,
+} from './focusHistory'
 import type {
-  DailyStats,
+  DailyHistory,
   FocusSettings,
   SceneId,
   TimerPhase,
@@ -61,11 +70,7 @@ export const PHASE_LABELS: Record<TimerPhase, string> = {
 }
 
 export function getTodayDateKey(): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return formatDateKey(new Date())
 }
 
 export function formatClock(totalSeconds: number): string {
@@ -166,34 +171,58 @@ function loadIntention(): string {
   }
 }
 
-function loadDailyStats(): DailyStats {
+function loadInitialDailyHistory(): DailyHistory {
   const today = getTodayDateKey()
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.dailyStats)
-    if (!raw) return { date: today, completedSessions: 0, totalFocusMinutes: 0 }
-    const parsed = JSON.parse(raw) as Partial<DailyStats>
-    if (parsed.date === today) {
-      return {
-        date: today,
-        completedSessions: typeof parsed.completedSessions === 'number' ? parsed.completedSessions : 0,
-        totalFocusMinutes: typeof parsed.totalFocusMinutes === 'number' ? parsed.totalFocusMinutes : 0,
-      }
-    }
+    const legacyDailyStatsRaw = localStorage.getItem(STORAGE_KEYS.dailyStats)
+    return loadDailyHistory(localStorage, legacyDailyStatsRaw, today)
   } catch {
-    // ignore
+    return {}
   }
-  return { date: today, completedSessions: 0, totalFocusMinutes: 0 }
 }
 
 interface UseFocusStoreOptions {
   onPhaseComplete?: (completedPhase: TimerPhase) => void
 }
 
+function clampNumber(value: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, value))
+}
+
+function sanitizePartialSettings(
+  prev: FocusSettings,
+  partial: Partial<FocusSettings>
+): FocusSettings {
+  const merged = { ...prev, ...partial }
+  return {
+    ...merged,
+    focusMinutes: clampNumber(merged.focusMinutes, 1, 180, prev.focusMinutes),
+    shortBreakMinutes: clampNumber(merged.shortBreakMinutes, 1, 60, prev.shortBreakMinutes),
+    longBreakMinutes: clampNumber(merged.longBreakMinutes, 1, 90, prev.longBreakMinutes),
+    cyclesBeforeLongBreak: Math.round(
+      clampNumber(merged.cyclesBeforeLongBreak, 1, 8, prev.cyclesBeforeLongBreak)
+    ),
+    soundVolume: clampNumber(merged.soundVolume, 0, 1, prev.soundVolume),
+  }
+}
+
 export function useFocusStore(options: UseFocusStoreOptions = {}) {
   const [sceneId, setSceneIdState] = useState<SceneId>(loadSceneId)
   const [settings, setSettingsState] = useState<FocusSettings>(loadSettings)
   const [intention, setIntentionState] = useState<string>(loadIntention)
-  const [dailyStats, setDailyStats] = useState<DailyStats>(loadDailyStats)
+  const [todayKey, setTodayKey] = useState<string>(getTodayDateKey)
+  const [dailyHistory, setDailyHistory] = useState<DailyHistory>(loadInitialDailyHistory)
+
+  const dailyStats = useMemo(
+    () => getCurrentDailyStats(dailyHistory, todayKey),
+    [dailyHistory, todayKey]
+  )
+  const weeklyHistory = useMemo(
+    () => buildLastSevenDays(dailyHistory, todayKey),
+    [dailyHistory, todayKey]
+  )
+  const weeklyTotals = useMemo(() => getWeeklyTotals(weeklyHistory), [weeklyHistory])
 
   const [phase, setPhase] = useState<TimerPhase>('focus')
   const [isActive, setIsActive] = useState(false)
@@ -251,6 +280,14 @@ export function useFocusStore(options: UseFocusStoreOptions = {}) {
 
   useEffect(() => {
     try {
+      saveDailyHistory(localStorage, dailyHistory)
+    } catch {
+      // ignore
+    }
+  }, [dailyHistory])
+
+  useEffect(() => {
+    try {
       localStorage.setItem(STORAGE_KEYS.dailyStats, JSON.stringify(dailyStats))
     } catch {
       // ignore
@@ -266,13 +303,22 @@ export function useFocusStore(options: UseFocusStoreOptions = {}) {
     }
   }, [isActive, remainingSec, phase])
 
-  // Reset dailyStats automatically if day rolls over while app stays open
+  // Roll over active day automatically even when the timer is paused or tab returns
   useEffect(() => {
-    const today = getTodayDateKey()
-    if (dailyStats.date !== today) {
-      setDailyStats({ date: today, completedSessions: 0, totalFocusMinutes: 0 })
+    const syncTodayKey = () => {
+      const currentDay = getTodayDateKey()
+      setTodayKey((prev) => (prev === currentDay ? prev : currentDay))
     }
-  }, [dailyStats.date, remainingSec])
+    syncTodayKey()
+    const intervalId = window.setInterval(syncTodayKey, 60_000)
+    window.addEventListener('focus', syncTodayKey)
+    document.addEventListener('visibilitychange', syncTodayKey)
+    return () => {
+      window.clearInterval(intervalId)
+      window.removeEventListener('focus', syncTodayKey)
+      document.removeEventListener('visibilitychange', syncTodayKey)
+    }
+  }, [remainingSec])
 
   const completePhase = useCallback((finishedPhase: TimerPhase) => {
     const currentSettings = settingsRef.current
@@ -282,16 +328,11 @@ export function useFocusStore(options: UseFocusStoreOptions = {}) {
     let nextCycles = completedCyclesRef.current
 
     if (finishedPhase === 'focus') {
-      const today = getTodayDateKey()
-      setDailyStats((prev) => {
-        const base =
-          prev.date === today ? prev : { date: today, completedSessions: 0, totalFocusMinutes: 0 }
-        return {
-          date: today,
-          completedSessions: base.completedSessions + 1,
-          totalFocusMinutes: base.totalFocusMinutes + currentSettings.focusMinutes,
-        }
-      })
+      const completionDay = getTodayDateKey()
+      setTodayKey(completionDay)
+      setDailyHistory((prev) =>
+        recordCompletedFocusSession(prev, completionDay, currentSettings.focusMinutes)
+      )
 
       nextCycles = completedCyclesRef.current + 1
       if (nextCycles >= currentSettings.cyclesBeforeLongBreak) {
@@ -408,7 +449,7 @@ export function useFocusStore(options: UseFocusStoreOptions = {}) {
 
   const updateSettings = useCallback((partial: Partial<FocusSettings>) => {
     const prev = settingsRef.current
-    const next = { ...prev, ...partial }
+    const next = sanitizePartialSettings(prev, partial)
     settingsRef.current = next
     setSettingsState(next)
     // If paused at the start of the active phase, sync timer display immediately
@@ -449,6 +490,8 @@ export function useFocusStore(options: UseFocusStoreOptions = {}) {
     intention,
     setIntention,
     dailyStats,
+    weeklyHistory,
+    weeklyTotals,
     phase,
     phaseLabel: PHASE_LABELS[phase],
     isActive,

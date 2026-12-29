@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 6" />
     <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19" />
     <img src="https://img.shields.io/badge/Vite-8.0-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 8" />
-    <img src="https://img.shields.io/badge/Sürüm-v2.1.2-a78bfa?style=flat-square" alt="v2.1.2" />
+    <img src="https://img.shields.io/badge/Sürüm-v2.1.3-a78bfa?style=flat-square" alt="v2.1.3" />
   </p>
 
   <p>

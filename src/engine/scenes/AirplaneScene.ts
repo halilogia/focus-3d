@@ -360,6 +360,11 @@ function createWingSurfaceTextures(): { map: THREE.CanvasTexture; roughnessMap: 
       actx.moveTo(0, y)
       actx.lineTo(w, y)
       actx.stroke()
+
+      rctx.beginPath()
+      rctx.moveTo(0, y)
+      rctx.lineTo(w, y)
+      rctx.stroke()
     }
 
     // Dark anti-slip walkway stripe & wing inspection corridor
@@ -494,12 +499,12 @@ const SKY_DOME_FRAG = /* glsl */ `
     vec3 sunDir = normalize(vec3(0.14, sunElevation, -1.0));
     float cosTheta = max(dot(dir, sunDir), 0.0);
 
-    float mieHalo = pow(cosTheta, 6.0) * (0.35 + 0.45 * smoothstep(0.35, -0.04, up));
-    float mieCore = pow(cosTheta, 52.0);
+    float mieHalo = pow(max(cosTheta, 1e-4), 6.0) * (0.35 + 0.45 * smoothstep(0.35, -0.04, up));
+    float mieCore = pow(max(cosTheta, 1e-4), 52.0);
     float horizonGlow = exp(-abs(h - 0.01) * 14.0);
 
     sky += dawnGold * (mieHalo * 0.40 + horizonGlow * 0.26) * dawn;
-    sky += srgbToLinear(vec3(1.0, 0.88, 0.66)) * mieCore * 0.78 * pow(dawn, 1.4);
+    sky += srgbToLinear(vec3(1.0, 0.88, 0.66)) * mieCore * 0.78 * pow(max(dawn, 1e-4), 1.4);
 
     float belowMask = smoothstep(-0.02, -0.18, h);
     vec3 earthShadow = mix(srgbToLinear(vec3(0.022, 0.032, 0.080)), srgbToLinear(vec3(0.13, 0.095, 0.15)), dawn);
@@ -652,15 +657,21 @@ const CLOUD_SEA_FRAG = /* glsl */ `
     float rim = clamp((cloudDensity - ridgeShift) * 3.1 + 0.35, 0.0, 1.0);
 
     // Distant night city lights & highway webs visible through cloud troughs far below
-    vec2 groundP = worldXZ * 0.16 + vec2(-uTime * 0.08, 0.0);
-    float clusterMask = smoothstep(0.54, 0.80, fbm2D(groundP * 0.28 + vec2(3.1, 7.2)));
-    vec2 roadCell = abs(fract(groundP * 0.85 + fbm2D(groundP * 0.5) * 0.35) - 0.5);
-    float roadLine = smoothstep(0.055, 0.01, min(roadCell.x, roadCell.y));
-    vec2 gridId = floor(groundP * 6.5);
-    float sparkle = step(0.76, hash21(gridId)) * (0.7 + 0.3 * sin(uTime * 2.2 + hash21(gridId + 9.1) * 6.28));
-    float cityGlow = (roadLine * 0.65 + sparkle * 0.85) * clusterMask * nightFactor;
-    float gapMask = (1.0 - smoothstep(0.18, 0.62, cloudDensity)) * smoothstep(22.0, 145.0, length(worldXZ)) * (1.0 - smoothstep(145.0, 220.0, length(worldXZ)));
-    vec3 cityCol = srgbToLinear(vec3(1.0, 0.72, 0.34)) * cityGlow * gapMask * 0.95;
+    float distXZ = length(worldXZ);
+    float gapMask = (1.0 - smoothstep(0.18, 0.62, cloudDensity))
+      * smoothstep(22.0, 145.0, distXZ)
+      * (1.0 - smoothstep(145.0, 220.0, distXZ));
+    vec3 cityCol = vec3(0.0);
+    if (nightFactor > 0.01 && gapMask > 0.01) {
+      vec2 groundP = worldXZ * 0.16 + vec2(-uTime * 0.08, 0.0);
+      float clusterMask = smoothstep(0.54, 0.80, fbm2D(groundP * 0.28 + vec2(3.1, 7.2)));
+      vec2 roadCell = abs(fract(groundP * 0.85 + fbm2D(groundP * 0.5) * 0.35) - 0.5);
+      float roadLine = smoothstep(0.055, 0.01, min(roadCell.x, roadCell.y));
+      vec2 gridId = floor(groundP * 6.5);
+      float sparkle = step(0.76, hash21(gridId)) * (0.7 + 0.3 * sin(uTime * 2.2 + hash21(gridId + 9.1) * 6.28));
+      float cityGlow = (roadLine * 0.65 + sparkle * 0.85) * clusterMask * nightFactor;
+      cityCol = srgbToLinear(vec3(1.0, 0.72, 0.34)) * cityGlow * gapMask * 0.95;
+    }
 
     vec3 nightShadow = srgbToLinear(vec3(0.032, 0.050, 0.13));
     vec3 nightCrest = srgbToLinear(vec3(0.30, 0.42, 0.70));
@@ -715,7 +726,7 @@ const CONTRAIL_FRAG = /* glsl */ `
     float taper = smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.25, 1.0, vUv.x));
     float crossWidth = 1.0 - smoothstep(0.0, 0.48, abs(vUv.y - 0.5));
     float wisp = fbm2D(vec2(vUv.x * 7.5 + uTime * 1.4, vUv.y * 4.0));
-    float density = taper * pow(crossWidth, 1.8) * (0.45 + 0.55 * wisp);
+    float density = taper * pow(max(crossWidth, 1e-4), 1.8) * (0.45 + 0.55 * wisp);
 
     vec3 nightCol = srgbToLinear(vec3(0.56, 0.68, 0.92));
     vec3 dawnCol = srgbToLinear(vec3(0.96, 0.72, 0.56));
@@ -750,23 +761,31 @@ const WINDOW_GLASS_FRAG = /* glsl */ `
     float radial = length(norm);
 
     float diag = (norm.x * 0.72 + norm.y * 0.52) + sin(uTime * 0.22) * 0.06;
-    float sheen = exp(-pow((diag - 0.18) * 5.2, 2.0)) * 0.055;
-    float sheenSecondary = exp(-pow((diag + 0.36) * 8.5, 2.0)) * 0.025;
+    float sheenDelta = (diag - 0.18) * 5.2;
+    float sheenSecDelta = (diag + 0.36) * 8.5;
+    float sheen = exp(-(sheenDelta * sheenDelta)) * 0.055;
+    float sheenSecondary = exp(-(sheenSecDelta * sheenSecDelta)) * 0.025;
 
     // Keep center crystal clear; frost ONLY near outer rim
     float bottomWeight = smoothstep(0.35, -0.95, norm.y) * 0.08;
     float rimMask = smoothstep(0.82, 0.995, radial + bottomWeight);
-    float f1 = fbm2D(norm * 9.5 + vec2(1.4, 2.7));
-    float f2 = fbm2D(norm * 20.0 - vec2(f1 * 1.4, -f1 * 0.9));
-    float crystalRidge = pow(1.0 - abs(f2 * 2.0 - 1.0), 3.6);
-    float frost = rimMask * smoothstep(0.36, 0.82, f1 * 0.65 + crystalRidge * 0.55);
 
     // Authentic tiny acrylic breather pinhole near lower-center of inner glass pane
     vec2 pinDelta = norm - vec2(0.0, -0.72);
     pinDelta.y *= (uHalfH / uHalfW);
     float pinDist = length(pinDelta);
-    float pinholeRing = exp(-pow((pinDist - 0.028) * 160.0, 2.0)) * 0.35;
-    float pinFrost = smoothstep(0.095, 0.028, pinDist) * (0.35 + 0.65 * f2) * 0.16;
+    float pinRingDelta = (pinDist - 0.028) * 160.0;
+    float pinholeRing = exp(-(pinRingDelta * pinRingDelta)) * 0.35;
+
+    float frost = 0.0;
+    float pinFrost = 0.0;
+    if (rimMask > 0.001 || pinDist < 0.095) {
+      float f1 = fbm2D(norm * 9.5 + vec2(1.4, 2.7));
+      float f2 = fbm2D(norm * 20.0 - vec2(f1 * 1.4, -f1 * 0.9));
+      float crystalRidge = pow(max(1.0 - abs(f2 * 2.0 - 1.0), 1e-4), 3.6);
+      frost = rimMask * smoothstep(0.36, 0.82, f1 * 0.65 + crystalRidge * 0.55);
+      pinFrost = smoothstep(0.095, 0.028, pinDist) * (0.35 + 0.65 * f2) * 0.16;
+    }
 
     vec3 warmCabin = srgbToLinear(vec3(1.0, 0.88, 0.76));
     vec3 coolSheen = mix(

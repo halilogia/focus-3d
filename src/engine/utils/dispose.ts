@@ -44,9 +44,18 @@ export function disposeObject3D(root: THREE.Object3D): void {
       material?: THREE.Material | THREE.Material[]
     }
 
-    if (renderable.geometry && !disposedGeometries.has(renderable.geometry)) {
+    // THREE.Sprite shares a module-level singleton geometry across all sprites.
+    if (
+      !(obj instanceof THREE.Sprite) &&
+      renderable.geometry &&
+      !disposedGeometries.has(renderable.geometry)
+    ) {
       disposedGeometries.add(renderable.geometry)
       renderable.geometry.dispose()
+    }
+
+    if (obj instanceof THREE.InstancedMesh) {
+      obj.dispose()
     }
 
     if (renderable.material) {

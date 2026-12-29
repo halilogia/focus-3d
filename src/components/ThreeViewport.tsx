@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FocusEngine } from '../engine/FocusEngine'
 import type { SoundEngine } from '../audio/SoundEngine'
 import type { EngineStateSnapshot, QualityTier, SceneId, TimerPhase } from '../types'
@@ -25,6 +25,7 @@ export function ThreeViewport({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const engineRef = useRef<FocusEngine | null>(null)
   const didMountRef = useRef(false)
+  const [initError, setInitError] = useState<Error | null>(null)
 
   const initialPropsRef = useRef<{
     sceneId: SceneId
@@ -45,11 +46,18 @@ export function ThreeViewport({
     const container = containerRef.current
     if (!container) return
 
-    const engine = new FocusEngine(
-      container,
-      initialPropsRef.current.sceneId,
-      initialPropsRef.current.state
-    )
+    let engine: FocusEngine
+    try {
+      engine = new FocusEngine(
+        container,
+        initialPropsRef.current.sceneId,
+        initialPropsRef.current.state
+      )
+    } catch (error) {
+      setInitError(error instanceof Error ? error : new Error(String(error)))
+      return
+    }
+
     engineRef.current = engine
     didMountRef.current = true
 
@@ -59,6 +67,10 @@ export function ThreeViewport({
       engineRef.current = null
     }
   }, [])
+
+  if (initError) {
+    throw initError
+  }
 
   useEffect(() => {
     if (!didMountRef.current) return

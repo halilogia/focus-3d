@@ -167,7 +167,8 @@ const LAKE_FRAGMENT_SHADER = /* glsl */ `
     float phase = fract(t * (0.48 + 0.35 * h) + h * 7.13);
     float d = length(f - offset);
     float radius = phase * 0.44;
-    float ring = exp(-pow((d - radius) * 26.0, 2.0));
+    float ringDelta = (d - radius) * 26.0;
+    float ring = exp(-(ringDelta * ringDelta));
     float fade = (1.0 - phase) * smoothstep(0.0, 0.08, phase);
     return ring * fade * step(0.32, h);
   }
@@ -508,6 +509,10 @@ export class RainSanctuaryScene implements FocusScene {
   private vaporWisps: VaporWisp[] = []
   private mistLayers: MistLayer[] = []
   private rainDummy = new THREE.Object3D()
+  private readonly nightMistColor = new THREE.Color('#0f1927')
+  private readonly dawnMistColor = new THREE.Color('#251e26')
+  private readonly breakMistColor = new THREE.Color('#101e2e')
+  private readonly activeMistColor = new THREE.Color()
 
   init(ctx: SceneInitContext): void {
     this.scene.background = new THREE.Color('#04070d')
@@ -1107,15 +1112,12 @@ export class RainSanctuaryScene implements FocusScene {
       this.glassMaterial.uniforms.uAudioEnergy.value = state.audioEnergy
     }
 
-    const nightMist = new THREE.Color('#0f1927')
-    const dawnMist = new THREE.Color('#251e26')
-    const breakMist = new THREE.Color('#101e2e')
-    const activeMist = nightMist
-      .clone()
-      .lerp(dawnMist, dawnMix * 0.75)
-      .lerp(breakMist, isBreakMix)
+    this.activeMistColor
+      .copy(this.nightMistColor)
+      .lerp(this.dawnMistColor, dawnMix * 0.75)
+      .lerp(this.breakMistColor, isBreakMix)
     for (let i = 0; i < this.ridgeMaterials.length; i++) {
-      this.ridgeMaterials[i].uniforms.uMistColor.value.copy(activeMist)
+      this.ridgeMaterials[i].uniforms.uMistColor.value.copy(this.activeMistColor)
     }
 
     const pulse =

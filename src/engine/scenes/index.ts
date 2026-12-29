@@ -5,7 +5,7 @@ import { CosmosScene } from './CosmosScene'
 import { RainSanctuaryScene } from './RainSanctuaryScene'
 import { ZenGardenScene } from './ZenGardenScene'
 
-export const SCENE_CATALOG: SceneMeta[] = [
+export const SCENE_CATALOG: readonly SceneMeta[] = [
   {
     id: 'cosmos',
     label: 'Kozmos',
@@ -42,5 +42,9 @@ export function createFocusScene(id: SceneId): FocusScene {
       return new RainSanctuaryScene()
     case 'zen':
       return new ZenGardenScene()
+    default: {
+      const exhaustive: never = id
+      throw new Error(`Unknown scene id: ${String(exhaustive)}`)
+    }
   }
 }

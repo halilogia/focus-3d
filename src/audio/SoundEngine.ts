@@ -18,9 +18,19 @@ function clamp01(value: number): number {
 
 function fadeParam(param: AudioParam, target: number, duration: number, ctx: AudioContext): void {
   const now = ctx.currentTime
-  param.cancelScheduledValues(now)
-  param.setValueAtTime(param.value, now)
-  param.linearRampToValueAtTime(target, now + Math.max(0.015, duration))
+  const safeDuration = Math.max(0.015, duration)
+  const cancellable = param as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam }
+  if (typeof cancellable.cancelAndHoldAtTime === 'function') {
+    cancellable.cancelAndHoldAtTime(now)
+    param.linearRampToValueAtTime(target, now + safeDuration)
+  } else {
+    param.cancelScheduledValues(now)
+    param.setTargetAtTime(target, now, Math.max(0.01, safeDuration / 3))
+  }
+}
+
+function isResumableState(state: AudioContextState): boolean {
+  return state === 'suspended' || (state as string) === 'interrupted'
 }
 
 function createNoiseBuffer(
@@ -30,10 +40,12 @@ function createNoiseBuffer(
 ): AudioBuffer {
   const sampleRate = ctx.sampleRate
   const length = Math.floor(sampleRate * durationSeconds)
+  const fadeSamples = Math.min(2048, Math.floor(length * 0.05))
+  const totalLength = length + fadeSamples
   const buffer = ctx.createBuffer(2, length, sampleRate)
 
   for (let ch = 0; ch < 2; ch++) {
-    const data = buffer.getChannelData(ch)
+    const raw = new Float32Array(totalLength)
     if (kind === 'pink') {
       let b0 = 0
       let b1 = 0
@@ -42,7 +54,7 @@ function createNoiseBuffer(
       let b4 = 0
       let b5 = 0
       let b6 = 0
-      for (let i = 0; i < length; i++) {
+      for (let i = 0; i < totalLength; i++) {
         const white = Math.random() * 2 - 1
         b0 = 0.99886 * b0 + white * 0.0555179
         b1 = 0.99332 * b1 + white * 0.0750759
@@ -50,25 +62,26 @@ function createNoiseBuffer(
         b3 = 0.86650 * b3 + white * 0.3104856
         b4 = 0.55000 * b4 + white * 0.5329522
         b5 = -0.7616 * b5 - white * 0.0168980
-        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.08
+        raw[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.08
         b6 = white * 0.115926
       }
     } else {
       let lastOut = 0
-      for (let i = 0; i < length; i++) {
+      for (let i = 0; i < totalLength; i++) {
         const white = Math.random() * 2 - 1
         lastOut = (lastOut + 0.02 * white) / 1.02
-        data[i] = lastOut * 2.2
+        raw[i] = lastOut * 2.2
       }
     }
 
-    // Seamless crossfade at loop boundary to prevent loop-seam clicks
-    const fadeSamples = Math.min(2048, Math.floor(length * 0.05))
+    // Equal-power overlap-add wrap so sample [length - 1] joins [0] seamlessly
+    const data = buffer.getChannelData(ch)
+    for (let i = 0; i < length; i++) {
+      data[i] = raw[i]
+    }
     for (let i = 0; i < fadeSamples; i++) {
-      const t = i / fadeSamples
-      const head = data[i]
-      const tail = data[length - fadeSamples + i]
-      data[i] = head * t + tail * (1 - t)
+      const theta = (i / fadeSamples) * (Math.PI * 0.5)
+      data[i] = raw[i] * Math.sin(theta) + raw[length + i] * Math.cos(theta)
     }
   }
 
@@ -93,6 +106,7 @@ export class SoundEngine {
   private smoothedEnergy = 0
   private hasUserGesture = false
   private disposed = false
+  private lifecycleId = 0
   private readonly pendingTimers = new Set<number>()
 
   private scheduleTimeout(callback: () => void, delayMs: number): number {
@@ -126,7 +140,12 @@ export class SoundEngine {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AudioCtx) return null
 
-    const ctx = new AudioCtx()
+    let ctx: AudioContext
+    try {
+      ctx = new AudioCtx()
+    } catch {
+      return null
+    }
     const masterGain = ctx.createGain()
     const bedBus = ctx.createGain()
     const analyser = ctx.createAnalyser()
@@ -146,24 +165,36 @@ export class SoundEngine {
     this.bedBus = bedBus
     this.analyser = analyser
     this.analyserData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount))
-    this.pinkBuffer = createNoiseBuffer(ctx, 'pink', 5)
-    this.brownBuffer = createNoiseBuffer(ctx, 'brown', 5)
 
     return ctx
   }
 
+  private ensureNoiseBuffers(ctx: AudioContext): void {
+    if (!this.pinkBuffer) {
+      this.pinkBuffer = createNoiseBuffer(ctx, 'pink', 5)
+    }
+    if (!this.brownBuffer) {
+      this.brownBuffer = createNoiseBuffer(ctx, 'brown', 5)
+    }
+  }
+
   public async unlock(): Promise<void> {
     if (this.disposed) return
+    const cycle = this.lifecycleId
     this.hasUserGesture = true
     const ctx = this.ensureContext()
     if (!ctx) return
 
-    if (ctx.state === 'suspended') {
+    if (isResumableState(ctx.state)) {
       try {
         await ctx.resume()
       } catch {
         return
       }
+    }
+
+    if (this.disposed || this.lifecycleId !== cycle || this.ctx !== ctx || ctx.state === 'closed') {
+      return
     }
 
     if (this.enabled) {
@@ -176,6 +207,7 @@ export class SoundEngine {
     if (this.currentScene === scene && this.activeBed) return
     this.currentScene = scene
     if (this.enabled && this.ctx && this.ctx.state === 'running') {
+      this.ensureNoiseBuffers(this.ctx)
       this.startSceneBed(scene)
     }
   }
@@ -193,14 +225,24 @@ export class SoundEngine {
     if (this.disposed) return
 
     if (enabled) {
+      const cycle = this.lifecycleId
       const ctx = this.ensureContext()
       if (!ctx) return
-      if (ctx.state === 'suspended') {
-        void ctx.resume().then(() => {
-          if (!this.disposed && this.enabled) {
-            this.syncEnabledState()
-          }
-        })
+      if (isResumableState(ctx.state)) {
+        void ctx
+          .resume()
+          .then(() => {
+            if (
+              !this.disposed &&
+              this.lifecycleId === cycle &&
+              this.ctx === ctx &&
+              ctx.state !== 'closed' &&
+              this.enabled
+            ) {
+              this.syncEnabledState()
+            }
+          })
+          .catch(() => {})
       } else {
         this.syncEnabledState()
       }
@@ -214,6 +256,9 @@ export class SoundEngine {
 
   private syncEnabledState(): void {
     if (!this.ctx || !this.masterGain || !this.enabled || this.disposed) return
+    if (this.currentScene !== 'cosmos') {
+      this.ensureNoiseBuffers(this.ctx)
+    }
     if (!this.activeBed) {
       this.startSceneBed(this.currentScene)
     }
@@ -227,15 +272,18 @@ export class SoundEngine {
   }
 
   public playChime(kind: ChimeKind): void {
-    if (this.disposed) return
+    if (this.disposed || this.volume <= 0.001) return
+    const cycle = this.lifecycleId
     const ctx = this.ensureContext()
     if (!ctx) return
 
     const trigger = () => {
-      if (this.disposed) return
+      if (this.disposed || this.lifecycleId !== cycle || this.ctx !== ctx || ctx.state === 'closed') {
+        return
+      }
       const now = ctx.currentTime
       const chimeGain = ctx.createGain()
-      const level = Math.max(0.18, this.volume) * 0.32
+      const level = this.volume * 0.32
       chimeGain.gain.setValueAtTime(level, now)
       chimeGain.connect(ctx.destination)
 
@@ -281,7 +329,7 @@ export class SoundEngine {
       }, 4200)
     }
 
-    if (ctx.state === 'suspended') {
+    if (isResumableState(ctx.state)) {
       void ctx.resume().then(trigger).catch(() => {})
     } else {
       trigger()
@@ -478,19 +526,19 @@ export class SoundEngine {
       pinkSrc.buffer = this.pinkBuffer
       pinkSrc.loop = true
 
-      const bandpass = ctx.createBiquadFilter()
-      bandpass.type = 'lowpass'
-      bandpass.frequency.setValueAtTime(460, now)
+      const lowpass = ctx.createBiquadFilter()
+      lowpass.type = 'lowpass'
+      lowpass.frequency.setValueAtTime(460, now)
 
       const pinkGain = ctx.createGain()
       pinkGain.gain.setValueAtTime(0.2, now)
 
-      pinkSrc.connect(bandpass)
-      bandpass.connect(pinkGain)
+      pinkSrc.connect(lowpass)
+      lowpass.connect(pinkGain)
       pinkGain.connect(bedGain)
       pinkSrc.start(now)
       stoppables.push(pinkSrc)
-      nodes.push(pinkSrc, bandpass, pinkGain)
+      nodes.push(pinkSrc, lowpass, pinkGain)
     }
 
     // Soft ~110Hz cabin turbine hum
@@ -809,10 +857,12 @@ export class SoundEngine {
   // React StrictMode mounts, disposes, then remounts the same instance in dev.
   public activate(): void {
     this.disposed = false
+    this.lifecycleId += 1
   }
 
   public dispose(): void {
     this.disposed = true
+    this.lifecycleId += 1
     this.clearPendingTimers()
     if (this.activeBed) {
       this.activeBed.stop()

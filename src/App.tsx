@@ -132,6 +132,19 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
+
+      if (event.key === 'Escape') {
+        if (isSettingsOpen) {
+          event.preventDefault()
+          setIsSettingsOpen(false)
+        } else if (isZenMode) {
+          event.preventDefault()
+          setIsZenMode(false)
+        }
+        return
+      }
+
+      if (isSettingsOpen) return
       if (isEditableTarget(event.target)) return
 
       const key = event.key.toLowerCase()
@@ -164,15 +177,6 @@ export function App() {
       if (key === 'f') {
         event.preventDefault()
         void handleToggleFullscreen()
-        return
-      }
-
-      if (event.key === 'Escape') {
-        if (isSettingsOpen) {
-          setIsSettingsOpen(false)
-        } else if (isZenMode) {
-          setIsZenMode(false)
-        }
         return
       }
 
@@ -256,6 +260,8 @@ export function App() {
         isOpen={isSettingsOpen && !isZenMode}
         settings={store.settings}
         dailyStats={store.dailyStats}
+        weeklyHistory={store.weeklyHistory}
+        weeklyTotals={store.weeklyTotals}
         onClose={() => setIsSettingsOpen(false)}
         onApplyPreset={store.applyPreset}
         onUpdateSettings={store.updateSettings}

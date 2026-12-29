@@ -19,9 +19,12 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install and build web app
+      - name: Verify and build web app
         run: |
           npm ci
+          npm run lint
+          npm run typecheck
+          npm test
           npm run build
 
       - name: Compile Windows launcher

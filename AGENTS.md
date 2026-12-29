@@ -4,16 +4,17 @@
 - Oturum başında `.agents/memory/MEMORY.md` indeksini oku.
 
 ## Proje Özeti ve Yapısı
-`focus-3d` (`v2.1.1`), saf Three.js (`^0.183.2`), React 19, TypeScript 6 ve prosedürel WebAudio API kullanan minimalist bir 3D odak zamanlayıcısıdır. `src/main.tsx` uygulamayı `<StrictMode>` ile sarar.
+`focus-3d` (`v2.1.3`), saf Three.js (`^0.183.2`), React 19, TypeScript 6 ve prosedürel WebAudio API kullanan minimalist bir 3D odak zamanlayıcısıdır. `src/main.tsx` uygulamayı `<StrictMode>` ve `<ErrorBoundary>` ile sarar.
 
-- `src/types.ts`: Paylaşılan uygulama ve motor tipleri (`SceneId`, `TimerPhase`, `QualityTier`, `FocusSettings`, `DailyStats`, `EngineStateSnapshot`, `SceneMeta`)
+- `src/types.ts`: Paylaşılan uygulama ve motor tipleri (`SceneId`, `TimerPhase`, `QualityTier`, `FocusSettings`, `DailyStats`, `DailyHistory`, `WeeklyHistoryDay`, `EngineStateSnapshot`, `SceneMeta`)
 - `src/engine/FocusEngine.ts`: WebGL2 + `EffectComposer` motor yaşam döngüsü ve `window.__FOCUS_DEBUG__` QA köprüsü
 - `src/engine/types.ts`: `FocusScene`, `SceneInitContext`, `SceneCameraDefaults`, `ScenePostConfig`
-- `src/engine/utils/{dispose,shaders,textures}.ts`: GPU bellek temizliği, `CinematicPostShader`, `GLSL_NOISE_CHUNK`, prosedürel dokular
+- `src/engine/utils/{dispose,shaders,textures}.ts`: GPU bellek temizliği (`InstancedMesh.dispose()` dahil), `CinematicPostShader`, `GLSL_NOISE_CHUNK`, prosedürel dokular
 - `src/engine/scenes/`: `index.ts` (`SCENE_CATALOG`, `createFocusScene`) + `CosmosScene.ts`, `AirplaneScene.ts`, `RainSanctuaryScene.ts`, `ZenGardenScene.ts`
 - `src/audio/SoundEngine.ts`: 100% prosedürel WebAudio sentezi ve ses enerjisi analizi
+- `src/state/focusHistory.ts`: Yerel tarih bazlı 7 günlük odak geçmişi ve tek seferlik `dailyStats` geçiş yardımcıları
 - `src/state/useFocusStore.ts`: Duvar saati zamanlayıcısı, `localStorage` kalıcılığı ve `document.title` senkronizasyonu
-- `src/components/`: `ThreeViewport.tsx`, `TopBar.tsx`, `FocusDock.tsx`, `SettingsDrawer.tsx`, `ZenOverlay.tsx`
+- `src/components/`: `ErrorBoundary.tsx`, `ThreeViewport.tsx`, `TopBar.tsx`, `FocusDock.tsx`, `SettingsDrawer.tsx`, `ZenOverlay.tsx`
 - `src/App.tsx`, `src/index.css`, `src/main.tsx`: Kısayollar, durum bağlama ve cam arayüz stilleri
 - `Launcher.cs` / `Launch.exe`: Bağımsız Windows C# (.NET 4) loopback sunucusu, Edge/Chrome `--app` modu ve sistem tepsisi başlatıcısı
 - `screenshots/v2.1.0/`: Güncel sürümlü doğrulama ekran görüntüleri (`screenshots/v2.0.0/` tarihsel arşiv)
@@ -43,8 +44,9 @@
 ## Doğrulama ve Derleme Komutları
 Proje kökünde (`<proje-kökü>`):
 ```powershell
-npx tsc --noEmit
 npm run lint
+npm run typecheck
+npm test
 npm run build
 ```
 

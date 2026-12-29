@@ -18,19 +18,21 @@ export function createRadialGlowTexture(
   stops: Array<[number, string]>,
   size = 256,
 ): THREE.CanvasTexture {
+  const safeSize = Math.max(1, Math.round(Number.isFinite(size) ? size : 256))
   const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
+  canvas.width = safeSize
+  canvas.height = safeSize
   const ctx = canvas.getContext('2d')
 
   if (ctx) {
-    const half = size * 0.5
+    const half = safeSize * 0.5
     const gradient = ctx.createRadialGradient(half, half, 0, half, half, half)
     for (const [offset, color] of stops) {
-      gradient.addColorStop(Math.max(0, Math.min(1, offset)), color)
+      const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.min(1, offset)) : 0
+      gradient.addColorStop(safeOffset, color)
     }
     ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, size, size)
+    ctx.fillRect(0, 0, safeSize, safeSize)
   }
 
   const texture = new THREE.CanvasTexture(canvas)
@@ -43,22 +45,23 @@ export function createRadialGlowTexture(
  * Creates a soft layered cloud puff CanvasTexture using deterministic seeded overlapping lobes.
  */
 export function createCloudPuffTexture(seed = 42, size = 256): THREE.CanvasTexture {
+  const safeSize = Math.max(1, Math.round(Number.isFinite(size) ? size : 256))
   const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
+  canvas.width = safeSize
+  canvas.height = safeSize
   const ctx = canvas.getContext('2d')
 
   if (ctx) {
     const rand = mulberry32(seed)
-    ctx.clearRect(0, 0, size, size)
+    ctx.clearRect(0, 0, safeSize, safeSize)
 
     const lobeCount = 14
     for (let i = 0; i < lobeCount; i++) {
       const angle = rand() * Math.PI * 2
-      const dist = Math.pow(rand(), 0.7) * size * 0.22
-      const cx = size * 0.5 + Math.cos(angle) * dist
-      const cy = size * 0.5 + Math.sin(angle) * dist * 0.75
-      const r = size * (0.18 + rand() * 0.2)
+      const dist = Math.pow(rand(), 0.7) * safeSize * 0.22
+      const cx = safeSize * 0.5 + Math.cos(angle) * dist
+      const cy = safeSize * 0.5 + Math.sin(angle) * dist * 0.75
+      const r = safeSize * (0.18 + rand() * 0.2)
       const alpha = 0.12 + rand() * 0.14
 
       const grad = ctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r)
@@ -83,8 +86,9 @@ export function createCloudPuffTexture(seed = 42, size = 256): THREE.CanvasTextu
  * Creates a tileable RGBA DataTexture filled with pseudo-random values for procedural shaders.
  */
 export function createNoiseTexture(size = 256): THREE.DataTexture {
-  const data = new Uint8Array(size * size * 4)
-  const rand = mulberry32(1337 + size)
+  const safeSize = Math.max(1, Math.round(Number.isFinite(size) ? size : 256))
+  const data = new Uint8Array(safeSize * safeSize * 4)
+  const rand = mulberry32(1337 + safeSize)
 
   for (let i = 0; i < data.length; i += 4) {
     data[i] = Math.floor(rand() * 256)
@@ -93,7 +97,7 @@ export function createNoiseTexture(size = 256): THREE.DataTexture {
     data[i + 3] = 255
   }
 
-  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+  const texture = new THREE.DataTexture(data, safeSize, safeSize, THREE.RGBAFormat)
   texture.wrapS = THREE.RepeatWrapping
   texture.wrapT = THREE.RepeatWrapping
   texture.magFilter = THREE.LinearFilter

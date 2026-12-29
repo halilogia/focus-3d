@@ -1,5 +1,12 @@
 # Focus 3D — Yol Haritası (`ROADMAP.md`)
 
+## v2.1.3 — 7 Günlük Odak Geçmişi ve Kapsamlı Denetim *(Yayınlandı — 2026-12-29)*
+- Yerel tarih bazlı 7 günlük odak geçmişi ve Ayarlar çekmecesi grafiği (tek seferlik `dailyStats` geçişiyle).
+- 20 kategorilik denetim: ESLint TypeScript kapsamı, `InstancedMesh` GPU temizliği, WebGL context restore sertleştirmesi, GLSL NaN/gamma düzeltmeleri, `SoundEngine` StrictMode/döngü iyileştirmeleri, `ErrorBoundary`, a11y ve `three-vendor` chunk ayrımı.
+
+## v2.1.2 — CI, Test, Canlı Demo ve Güvenlik *(Yayınlandı — 2026-12-25)*
+- Göreli varlık yolları (`base: './'`), GitHub Pages demosu, CI doğrulama iş akışı, Vitest testleri, Windows sürüm paketi ve `SECURITY.md` / Dependabot eklendi.
+
 ## v2.1.1 — Kararlılık Düzeltmeleri *(Yayınlandı — 2026-12-24)*
 - React StrictMode altında `SoundEngine` yaşam döngüsü ve bekleyen `setTimeout` temizliği.
 - `useFocusStore` içinde saf state updater'ları ve kararlı `toggleActive` (klavye dinleyicisi yeniden bağlanma döngüsü kaldırıldı).

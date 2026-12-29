@@ -32,6 +32,17 @@ export interface DailyStats {
   totalFocusMinutes: number
 }
 
+export type DailyHistory = Record<string, DailyStats>
+
+export interface WeeklyHistoryDay {
+  date: string
+  label: string
+  completedSessions: number
+  totalFocusMinutes: number
+  hasRecord: boolean
+  isToday: boolean
+}
+
 export interface EngineStateSnapshot {
   progress: number
   isActive: boolean

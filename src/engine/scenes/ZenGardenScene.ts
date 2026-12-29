@@ -187,9 +187,8 @@ const RIDGE_FRAGMENT_SHADER = /* glsl */ `
 
   void main() {
     float lowMist = 1.0 - smoothstep(0.2, uMistHeight, vElevation);
-    vec3 baseLin = toLinear(uBaseColor);
-    vec3 mistLin = toLinear(uMistColor);
-    vec3 col = mix(baseLin, mistLin, clamp(lowMist * 0.68 + vDistFade * 0.45, 0.0, 0.88));
+    // THREE.Color uniforms are already converted to linear space by Three.js.
+    vec3 col = mix(uBaseColor, uMistColor, clamp(lowMist * 0.68 + vDistFade * 0.45, 0.0, 0.88));
     gl_FragColor = vec4(col, 1.0);
   }
 `
@@ -235,7 +234,9 @@ const SHOJI_FRAGMENT_SHADER = /* glsl */ `
 
     // Warm translucent washi paper interior candle glow
     float fiber = fbm2D(vUv * vec2(26.0, 18.0));
-    float centerWarmth = exp(-pow((vUv.x - 0.48) * 1.45, 2.0)) * exp(-pow((v - 0.46) * 2.1, 2.0));
+    float warmDx = (vUv.x - 0.48) * 1.45;
+    float warmDy = (v - 0.46) * 2.1;
+    float centerWarmth = exp(-(warmDx * warmDx)) * exp(-(warmDy * warmDy));
     float bayGlow = 0.72 + 0.28 * sin(bayIdx * 1.7 + 0.4);
 
     // Subtle interior tokonoma pine-bough silhouette in bay 1
@@ -362,7 +363,7 @@ const RAKED_SAND_FRAGMENT_SHADER = /* glsl */ `
     float fineNoise = noise2D(xz * 26.0);
     vec3 sandShadow = toLinear(vec3(0.068, 0.074, 0.092));
     vec3 sandCrest = toLinear(vec3(0.235, 0.250, 0.285));
-    vec3 baseCol = mix(sandShadow, sandCrest, clamp(pow(clamp(hC, 0.0, 1.0), 1.32) * 0.85 + fineNoise * 0.16, 0.0, 1.0));
+    vec3 baseCol = mix(sandShadow, sandCrest, clamp(pow(max(clamp(hC, 0.0, 1.0), 1e-4), 1.32) * 0.85 + fineNoise * 0.16, 0.0, 1.0));
 
     // Grazing cool moonlight
     vec3 moonDir = normalize(vec3(-0.35, 0.46, -0.82));
@@ -1430,15 +1431,16 @@ export class ZenGardenScene implements FocusScene {
           petal.rotation.y = ang
           petal.rotation.x = tilt
           petal.scale.setScalar(ring === 0 ? 1.0 : 0.78)
+          petal.renderOrder = 4
           lotus.add(petal)
         }
       }
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), stamenMat)
       core.position.y = 0.028
+      core.renderOrder = 4
       lotus.add(core)
 
       lotus.position.set(lx, 0.002, lz)
-      lotus.renderOrder = 4
       this.scene.add(lotus)
       this.lotusMeshes.push(lotus)
     }

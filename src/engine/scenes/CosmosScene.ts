@@ -165,7 +165,7 @@ const HORIZON_CORE_FRAG = /* glsl */ `
 
   void main() {
     float ndotv = max(dot(normalize(vNormalWorld), normalize(vViewDir)), 0.0);
-    float fresnel = pow(1.0 - ndotv, 6.2);
+    float fresnel = pow(max(1.0 - ndotv, 1e-4), 6.2);
     float photonRing = smoothstep(0.14, 0.01, ndotv) * (0.85 + 0.15 * sin(uTime * 1.4));
 
     vec3 focusRim = mix(srgbToLinear(vec3(0.45, 0.36, 0.95)), srgbToLinear(vec3(1.0, 0.76, 0.34)), fresnel);
@@ -190,7 +190,7 @@ const PHOTON_HALO_FRAG = /* glsl */ `
 
   void main() {
     float ndotv = abs(dot(normalize(vNormalWorld), normalize(vViewDir)));
-    float rim = pow(1.0 - ndotv, 3.8) * smoothstep(0.0, 0.28, ndotv);
+    float rim = pow(max(1.0 - ndotv, 1e-4), 3.8) * smoothstep(0.0, 0.28, ndotv);
     float shimmer = 0.88 + 0.12 * sin(uTime * 1.8);
 
     vec3 focusGlow = srgbToLinear(vec3(1.0, 0.70, 0.30));
@@ -366,7 +366,6 @@ export class CosmosScene implements FocusScene {
   private gimbalOuter: THREE.Mesh | null = null
   private gimbalMid: THREE.Mesh | null = null
   private gimbalInner: THREE.Mesh | null = null
-  private lensingHalo: THREE.Mesh | null = null
   private accretionMesh: THREE.Mesh | null = null
 
   private tickMesh: THREE.InstancedMesh | null = null
@@ -384,6 +383,10 @@ export class CosmosScene implements FocusScene {
   private initializedState = false
 
   private readonly dummyColor = new THREE.Color()
+  private readonly tickMajorIdleColor = new THREE.Color('#8894b2')
+  private readonly tickMinorIdleColor = new THREE.Color('#414b66')
+  private lastTickProgress = -1
+  private lastTickBreak = -1
   private readonly focusLightColor = new THREE.Color('#f59e0b')
   private readonly breakLightColor = new THREE.Color('#2dd4bf')
   private readonly focusCrystalColorA = new THREE.Color('#6366f1')
@@ -556,9 +559,9 @@ export class CosmosScene implements FocusScene {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     })
-    this.lensingHalo = new THREE.Mesh(new THREE.TorusGeometry(1.00, 0.036, 16, 128), lensingMat)
-    this.lensingHalo.rotation.set(0.18, 0.25, 0.1)
-    this.scene.add(this.lensingHalo)
+    const lensingHalo = new THREE.Mesh(new THREE.TorusGeometry(1.00, 0.036, 16, 128), lensingMat)
+    lensingHalo.rotation.set(0.18, 0.25, 0.1)
+    this.scene.add(lensingHalo)
   }
 
   private buildAstrolabe(): void {
@@ -575,13 +578,14 @@ export class CosmosScene implements FocusScene {
       metalness: 0.80,
       roughness: 0.30,
     })
-    const innerMat = new THREE.MeshPhysicalMaterial({
+    const innerMat = new THREE.MeshStandardMaterial({
       color: '#7cb3f5',
-      metalness: 0.22,
-      roughness: 0.18,
-      transmission: 0.4,
+      metalness: 0.35,
+      roughness: 0.22,
+      emissive: '#3b6ca8',
+      emissiveIntensity: 0.24,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.72,
     })
 
     this.gimbalOuter = new THREE.Mesh(new THREE.TorusGeometry(3.32, 0.026, 20, 144), outerMat)
@@ -727,23 +731,41 @@ export class CosmosScene implements FocusScene {
 
       const s = o.scale * (0.9 + audioEnergy * 0.2)
       const spin = elapsed * o.spinSpeed + o.phase
-      const cs = Math.cos(spin) * s
-      const ss = Math.sin(spin) * s
+      const cs = Math.cos(spin)
+      const ss = Math.sin(spin)
+
+      // Orthonormal rotation around tilted axis (1, 1, 0)/sqrt(2) * uniform scale
+      const invSqrt2 = 0.70710678
+      const ax = invSqrt2
+      const ay = invSqrt2
+      const oneMinusC = 1 - cs
+
+      const r00 = (cs + ax * ax * oneMinusC) * s
+      const r01 = (ax * ay * oneMinusC) * s
+      const r02 = (ay * ss) * s
+
+      const r10 = (ay * ax * oneMinusC) * s
+      const r11 = (cs + ay * ay * oneMinusC) * s
+      const r12 = (-ax * ss) * s
+
+      const r20 = (-ay * ss) * s
+      const r21 = (ax * ss) * s
+      const r22 = cs * s
 
       const idx = i * 16
-      matArray[idx] = cs
-      matArray[idx + 1] = ss * 0.5
-      matArray[idx + 2] = -ss * 0.866
+      matArray[idx] = r00
+      matArray[idx + 1] = r10
+      matArray[idx + 2] = r20
       matArray[idx + 3] = 0
 
-      matArray[idx + 4] = -ss * 0.7
-      matArray[idx + 5] = cs * 0.85
-      matArray[idx + 6] = ss * 0.4
+      matArray[idx + 4] = r01
+      matArray[idx + 5] = r11
+      matArray[idx + 6] = r21
       matArray[idx + 7] = 0
 
-      matArray[idx + 8] = ss * 0.7
-      matArray[idx + 9] = -ss * 0.4
-      matArray[idx + 10] = cs * 0.9
+      matArray[idx + 8] = r02
+      matArray[idx + 9] = r12
+      matArray[idx + 10] = r22
       matArray[idx + 11] = 0
 
       matArray[idx + 12] = x
@@ -821,7 +843,14 @@ export class CosmosScene implements FocusScene {
 
     this.astrolabeGroup.rotation.y = -0.14 + Math.sin(elapsed * 0.16) * 0.05
 
-    if (this.tickMesh && this.tickMesh.instanceColor) {
+    if (
+      this.tickMesh &&
+      this.tickMesh.instanceColor &&
+      (Math.abs(progress - this.lastTickProgress) > 0.0005 ||
+        Math.abs(this.smoothBreak - this.lastTickBreak) > 0.002)
+    ) {
+      this.lastTickProgress = progress
+      this.lastTickBreak = this.smoothBreak
       for (let i = 0; i < this.tickCount; i++) {
         const tickProg = i / this.tickCount
         const passed = tickProg <= progress + 0.004
@@ -829,7 +858,7 @@ export class CosmosScene implements FocusScene {
         if (passed) {
           this.dummyColor.lerpColors(this.focusLightColor, this.breakCrystalColorB, this.smoothBreak)
         } else {
-          this.dummyColor.set(isMajor ? '#8894b2' : '#414b66')
+          this.dummyColor.copy(isMajor ? this.tickMajorIdleColor : this.tickMinorIdleColor)
         }
         this.tickMesh.setColorAt(i, this.dummyColor)
       }
@@ -858,5 +887,14 @@ export class CosmosScene implements FocusScene {
 
   public dispose(): void {
     disposeObject3D(this.scene)
+    this.shardOrbits = []
+    this.tickMesh = null
+    this.shardMesh = null
+    this.gimbalOuter = null
+    this.gimbalMid = null
+    this.gimbalInner = null
+    this.accretionMesh = null
+    this.corePointLight = null
+    this.keyDirLight = null
   }
 }

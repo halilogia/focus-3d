@@ -90,7 +90,11 @@ namespace Focus3D
                 using (Process p = Process.Start(psi))
                 {
                     if (p == null) return false;
-                    p.WaitForExit();
+                    if (!p.WaitForExit(120000))
+                    {
+                        try { p.Kill(); } catch { }
+                        return false;
+                    }
                     return p.ExitCode == 0;
                 }
             }
@@ -302,6 +306,9 @@ namespace Focus3D
                         sb.Append("Content-Type: ").Append(contentType).Append("\r\n");
                         sb.Append("Content-Length: ").Append(fs.Length).Append("\r\n");
                         sb.Append("Cache-Control: no-cache\r\n");
+                        sb.Append("X-Content-Type-Options: nosniff\r\n");
+                        sb.Append("X-Frame-Options: DENY\r\n");
+                        sb.Append("Referrer-Policy: no-referrer\r\n");
                         sb.Append("Connection: close\r\n\r\n");
                         byte[] header = Encoding.ASCII.GetBytes(sb.ToString());
                         stream.Write(header, 0, header.Length);
@@ -385,6 +392,9 @@ namespace Focus3D
                             "Content-Type: text/plain; charset=utf-8\r\n" +
                             "Content-Length: " + body.Length + "\r\n" +
                             "Cache-Control: no-cache\r\n" +
+                            "X-Content-Type-Options: nosniff\r\n" +
+                            "X-Frame-Options: DENY\r\n" +
+                            "Referrer-Policy: no-referrer\r\n" +
                             "Connection: close\r\n\r\n";
             byte[] h = Encoding.ASCII.GetBytes(header);
             stream.Write(h, 0, h.Length);

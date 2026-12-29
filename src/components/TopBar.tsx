@@ -61,6 +61,7 @@ export function TopBar({
               className={`world-pill ${active ? 'is-active' : ''}`}
               onClick={() => onSelectScene(scene.id)}
               title={`${scene.label} (${index + 1})`}
+              aria-current={active ? 'true' : undefined}
               aria-pressed={active}
             >
               <Icon size={14} strokeWidth={1.8} />
